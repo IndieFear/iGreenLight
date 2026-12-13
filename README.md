@@ -85,6 +85,21 @@ neither. It is written for Apple hardware and uses what that hardware is good at
 
 </div>
 
+## New in 0.6.8
+
+Two fixes for playing with a controller, both from reports on GitHub. Thank you to everyone who wrote in.
+
+- **Hold Menu (≡) to open the stream menu; L3 + R3 no longer does.** Games use L3 + R3 themselves (GTA VI among
+  them), and the clicks used to reach the game as well as open the menu. Now holding Menu for a little over half a
+  second opens it, and the game sees nothing of that hold. A normal press of Menu still reaches the game, when you
+  let go, and View + Menu is still the Xbox button.
+- **On an iPad, A on a controller no longer ends the stream.** iPadOS also passed the button to whichever control it
+  had in focus, which during a stream was Disconnect. The app now keeps the controller's buttons to itself.
+
+> [!IMPORTANT]
+> If you opened the stream menu with L3 + R3, hold Menu (≡) instead. The menu is also still behind the buttons over
+> the stream.
+
 ## New in 0.6.7
 
 The settings, gone through one by one: fewer of them, none that fights another, and each named for what it does.

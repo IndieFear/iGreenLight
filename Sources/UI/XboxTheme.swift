@@ -1,37 +1,43 @@
 import SwiftUI
 
-/// The console-dashboard look: near-black surfaces, Xbox green accent, square-ish tiles, a white focus ring.
 enum Xbox {
-    static let green = Color(red: 0.063, green: 0.486, blue: 0.063)        // #107C10
-    static let brightGreen = Color(red: 0.61, green: 0.94, blue: 0.04)     // #9BF00B
-    static let background = Color(red: 0.055, green: 0.058, blue: 0.062)
-    static let surface = Color.white.opacity(0.07)
-    static let surfaceRaised = Color.white.opacity(0.13)
-    static let secondaryText = Color.white.opacity(0.62)
-    static let corner: CGFloat = 8
-}
-
-/// Dark backdrop with a faint green glow from the top-left corner.
-struct XboxBackground: View {
-    var body: some View {
-        ZStack {
-            Xbox.background
-            RadialGradient(colors: [Xbox.green.opacity(0.38), .clear], center: .topLeading, startRadius: 0, endRadius: 620)
-            LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
-    }
+    static let accent = Color(red: 0.063, green: 0.486, blue: 0.063)
+    static let brightGreen = Color(red: 0.29, green: 0.76, blue: 0.28)
+    static let surface = Color.primary.opacity(0.055)
+    static let surfaceRaised = Color.primary.opacity(0.11)
+    static let secondaryText = Color.secondary
+    static let corner: CGFloat = 12
 }
 
 extension View {
-    /// White ring with a green glow and a slight lift, as on the Xbox dashboard.
-    func xboxFocus(_ focused: Bool, corner: CGFloat = Xbox.corner, scale: CGFloat = 1.04) -> some View {
-        self
-            .overlay(RoundedRectangle(cornerRadius: corner + 3).strokeBorder(.white, lineWidth: 3).padding(-5).opacity(focused ? 1 : 0))
-            .shadow(color: Xbox.brightGreen.opacity(focused ? 0.55 : 0), radius: 14)
-            .scaleEffect(focused ? scale : 1)
-            .zIndex(focused ? 1 : 0)
-            .animation(.easeOut(duration: 0.12), value: focused)
+    @ViewBuilder func glassPanel(radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if #available(macOS 26, iOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+        }
+    }
+
+    @ViewBuilder func glassButton(prominent: Bool) -> some View {
+        if #available(macOS 26, iOS 26, *) {
+            if prominent { buttonStyle(.glassProminent) }
+            else { buttonStyle(.glass) }
+        } else {
+            if prominent { buttonStyle(.borderedProminent) }
+            else { buttonStyle(.bordered) }
+        }
+    }
+
+    func xboxFocus(_ focused: Bool, corner: CGFloat = Xbox.corner, scale: CGFloat = 1.015) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: corner + 3, style: .continuous)
+                .strokeBorder(Color.accentColor, lineWidth: 3)
+                .padding(-4).opacity(focused ? 1 : 0).allowsHitTesting(false)
+        }
+        .scaleEffect(focused ? scale : 1)
+        .zIndex(focused ? 1 : 0)
+        .animation(.easeOut(duration: 0.14), value: focused)
     }
 }
 
@@ -40,7 +46,7 @@ struct PadButton<Label: View>: View {
     let id: String
     var priority = 0
     var corner: CGFloat = Xbox.corner
-    var scale: CGFloat = 1.04
+    var scale: CGFloat = 1.015
     var adjust: ((Int) -> Void)? = nil
     let action: () -> Void
     @ViewBuilder var label: (_ focused: Bool) -> Label
@@ -60,26 +66,28 @@ struct PadButton<Label: View>: View {
     }
 }
 
-/// Green call-to-action / grey secondary button.
 struct XboxButton: View {
     let id: String
     let title: String
     var systemImage: String? = nil
     var prominent = true
-    var destructive = false
     let action: () -> Void
+    @ObservedObject private var nav = PadNavigator.shared
 
     var body: some View {
-        PadButton(id: id, action: action) { _ in
-            HStack(spacing: 8) {
-                if let systemImage { Image(systemName: systemImage) }
-                Text(title).fontWeight(.semibold)
-            }
-            .foregroundStyle(destructive ? Color(red: 1, green: 0.45, blue: 0.42) : .white)
-            .padding(.horizontal, 18).padding(.vertical, 11)
-            .frame(minWidth: 120)
-            .background(prominent ? Xbox.green : Xbox.surfaceRaised, in: RoundedRectangle(cornerRadius: Xbox.corner))
+        Button {
+            nav.pointerUsed()
+            action()
+        } label: {
+            if let systemImage { Label(title, systemImage: systemImage) }
+            else { Text(title) }
         }
+        .font(.headline)
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .glassButton(prominent: prominent)
+        .xboxFocus(nav.isFocused(id), corner: 24)
+        .padFocusable(id, action: action)
     }
 }
 
@@ -127,37 +135,68 @@ struct PadHints: View {
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .background(.black.opacity(0.35))
+            .glassPanel(radius: 22)
+            .padding(.bottom, 10)
+            .allowsHitTesting(false)
         }
     }
 }
 
 // MARK: Settings rows (also used by the in-stream menu)
 
-/// One line of a settings list: title, optional explanation, value on the right.
+private struct SettingLabel: View {
+    let title: String
+    let detail: String?
+    @State private var showDetail = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).fixedSize(horizontal: false, vertical: true)
+            if let detail {
+                Button { showDetail.toggle() } label: {
+                    Image(systemName: "info.circle").foregroundStyle(.secondary)
+                        .padding(.vertical, 4).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("About \(title)")
+                .popover(isPresented: $showDetail) {
+                    ScrollView {
+                        Text(detail).font(.callout).lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(18)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(idealWidth: 320, maxWidth: 360, idealHeight: 180, maxHeight: 350)
+                    .presentationCompactAdaptation(.popover)
+                }
+            }
+        }
+    }
+}
+
 struct XboxRow<Value: View>: View {
     let id: String
     let title: String
     var detail: String? = nil
-    var adjust: ((Int) -> Void)? = nil
     let action: () -> Void
     @ViewBuilder var value: () -> Value
 
     var body: some View {
-        PadButton(id: id, scale: 1.0, adjust: adjust, action: action) { focused in
-            HStack(alignment: .center, spacing: 12) {
+        PadButton(id: id, scale: 1, action: action) { _ in
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.body.weight(.medium)).foregroundStyle(.white)
-                    if let detail { Text(detail).font(.caption).foregroundStyle(Xbox.secondaryText).fixedSize(horizontal: false, vertical: true) }
+                    Text(title).foregroundStyle(.primary)
+                    if let detail {
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: 4)
                 value()
             }
             .multilineTextAlignment(.leading)
-            .padding(.horizontal, 14).padding(.vertical, 11)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(focused ? Xbox.surfaceRaised : Xbox.surface, in: RoundedRectangle(cornerRadius: Xbox.corner))
+            .frame(maxWidth: .infinity, minHeight: 30)
         }
     }
 }
@@ -168,22 +207,23 @@ struct XboxToggleRow: View {
     var detail: String? = nil
     var disabled = false
     @Binding var isOn: Bool
+    @ObservedObject private var nav = PadNavigator.shared
 
     var body: some View {
-        XboxRow(id: id, title: title, detail: detail, adjust: { d in if !disabled { isOn = d > 0 } }, action: { if !disabled { isOn.toggle() } }) {
-            HStack(spacing: 8) {
-                Text(isOn ? "On" : "Off").font(.callout).foregroundStyle(Xbox.secondaryText)
-                Capsule().fill(isOn ? Xbox.green : Color.white.opacity(0.2))
-                    .frame(width: 40, height: 22)
-                    .overlay(alignment: isOn ? .trailing : .leading) { Circle().fill(.white).padding(3) }
-                    .animation(.easeOut(duration: 0.12), value: isOn)
-            }
+        Toggle(isOn: $isOn) {
+            SettingLabel(title: title, detail: detail)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .opacity(disabled ? 0.45 : 1)
+        .toggleStyle(.switch)
+        .disabled(disabled)
+        .accessibilityHint(detail ?? "")
+        .xboxFocus(nav.isFocused(id), scale: 1)
+        .padFocusable(id, adjust: { d in if !disabled { isOn = d > 0 } }) {
+            if !disabled { isOn.toggle() }
+        }
     }
 }
 
-/// Pick one of a list: A or a tap steps to the next value, left / right step either way.
 struct XboxChoiceRow<T: Hashable>: View {
     let id: String
     let title: String
@@ -191,6 +231,7 @@ struct XboxChoiceRow<T: Hashable>: View {
     let options: [T]
     let label: (T) -> String
     @Binding var selection: T
+    @ObservedObject private var nav = PadNavigator.shared
 
     private func step(_ d: Int) {
         guard !options.isEmpty else { return }
@@ -199,27 +240,19 @@ struct XboxChoiceRow<T: Hashable>: View {
     }
 
     var body: some View {
-        XboxRow(id: id, title: title, detail: detail, adjust: step, action: { step(1) }) {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.left").font(.caption2.weight(.bold)).foregroundStyle(Xbox.secondaryText)
-                Text(label(selection)).font(.callout.weight(.semibold)).foregroundStyle(Xbox.brightGreen)
-                    .lineLimit(2).multilineTextAlignment(.trailing)
-                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Xbox.secondaryText)
+        LabeledContent {
+            Picker(title, selection: $selection) {
+                ForEach(options, id: \.self) { option in Text(label(option)).tag(option) }
             }
-            .frame(maxWidth: 230, alignment: .trailing)
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .tint(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityHint(detail ?? "")
+        } label: {
+            SettingLabel(title: title, detail: detail)
         }
-    }
-}
-
-struct XboxSection<Content: View>: View {
-    let title: String
-    @ViewBuilder var content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Xbox.secondaryText)
-                .padding(.top, 14).padding(.leading, 4)
-            content()
-        }
+        .xboxFocus(nav.isFocused(id), scale: 1)
+        .padFocusable(id, adjust: step) { step(1) }
     }
 }

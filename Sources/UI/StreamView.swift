@@ -21,7 +21,15 @@ struct StreamContainer: View {
 
     var body: some View {
         Group {
-            if let session { StreamView(session: session) } else { Color.black }
+            #if DEBUG
+            if auth.demo {
+                StreamMenuDemo(target: target)
+            } else {
+                liveStream
+            }
+            #else
+            liveStream
+            #endif
         }
         #if os(iOS)
         .onChange(of: scenePhase) { _, phase in
@@ -30,6 +38,13 @@ struct StreamContainer: View {
             if phase == .background { StreamScreen.appEnteredBackground() } else if phase == .active { StreamScreen.appBecameActive() }
         }
         #endif
+        .navigationTitle(target.name)
+    }
+
+    private var liveStream: some View {
+        Group {
+            if let session { StreamView(session: session) } else { Color.black }
+        }
         .onAppear {
             if session == nil {
                 let s = StreamSession(target: target, auth: auth)
@@ -38,9 +53,35 @@ struct StreamContainer: View {
             }
         }
         .onDisappear { session?.stop() }
-        .navigationTitle(target.name)
     }
 }
+
+#if DEBUG
+/// The demo takes the same settings path, without starting a stream or contacting a console.
+private struct StreamMenuDemo: View {
+    let target: StreamTarget
+    @Environment(\.dismiss) private var dismiss
+    @State private var open = true
+    @State private var showStats = false
+    #if os(iOS)
+    @State private var touchControls = false
+    #endif
+
+    var body: some View {
+        ZStack {
+            ConsoleBackdrop().saturation(0).ignoresSafeArea()
+            #if os(iOS)
+            StreamMenu(target: target, session: nil, isOpen: $open, showStats: $showStats, touchControls: $touchControls)
+            #else
+            StreamMenu(target: target, session: nil, isOpen: $open, showStats: $showStats)
+            #endif
+        }
+        .preferredColorScheme(.dark)
+        .padKeyboard()
+        .onChange(of: open) { if !open { dismiss() } }
+    }
+}
+#endif
 
 struct StreamView: View {
     @ObservedObject var session: StreamSession
@@ -218,9 +259,9 @@ struct StreamView: View {
 
     private var streamMenu: StreamMenu {
         #if os(iOS)
-        StreamMenu(session: session, isOpen: $menuOpen, showStats: $showStats, touchControls: $touchControls)
+        StreamMenu(target: session.target, session: session, isOpen: $menuOpen, showStats: $showStats, touchControls: $touchControls)
         #else
-        StreamMenu(session: session, isOpen: $menuOpen, showStats: $showStats)
+        StreamMenu(target: session.target, session: session, isOpen: $menuOpen, showStats: $showStats)
         #endif
     }
 
@@ -238,7 +279,7 @@ struct StreamView: View {
                 }
             }
             .padding(28)
-            .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 14))
+            .glassPanel(radius: 26)
             .padScope("stream-dialog", onBack: { session.answerDialog(d, result: d.buttons.count > 1 ? 1 : 0) })
         }
     }
@@ -478,10 +519,11 @@ struct StreamControls: View {
     }
 }
 
-/// Options panel over the stream, in the console's style. Works by touch, mouse and controller
+/// Options panel over the stream. Works by touch, mouse and controller
 /// (D-pad to move, A / left / right to change, B to close). Doesn't observe the session, for the same reason as `StreamControls`.
 struct StreamMenu: View {
-    let session: StreamSession
+    let target: StreamTarget
+    let session: StreamSession?
     @Binding var isOpen: Bool
     @Binding var showStats: Bool
     #if os(iOS)
@@ -489,12 +531,12 @@ struct StreamMenu: View {
     #endif
     @EnvironmentObject var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
-    private var passive: Bool { settings.controllerOnConsole && session.sendsNoInput }
+    private var passive: Bool { settings.controllerOnConsole && target.kind == .home }
     @State private var captureLabel = "Capture test frame"
 
     /// Saves the next decoded frame for the Spatial Fill harness; the row says where it went.
     private func captureTestFrame() {
-        guard let renderer = session.renderer else { return }
+        guard let renderer = session?.renderer else { return }
         captureLabel = "Capturing…"
         renderer.captureTestFrame(into: AppSettings.spatialFillFramesURL) { result in
             DispatchQueue.main.async {
@@ -506,77 +548,379 @@ struct StreamMenu: View {
         }
     }
 
+    private enum Page: String, CaseIterable {
+        case video = "Video", motion = "Motion", input = "Input", session = "Session"
+    }
+
+    @State private var page: Page = .video
+    @ObservedObject private var nav = PadNavigator.shared
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var demo: Bool { session == nil }
+
+    private func changePage(_ step: Int) {
+        let pages = Page.allCases
+        let index = pages.firstIndex(of: page) ?? 0
+        page = pages[(index + step + pages.count) % pages.count]
+    }
+
     var body: some View {
-        ZStack(alignment: .trailing) {
-            Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { isOpen = false }
-            VStack(spacing: 0) {
-                HStack {
-                    Image(systemName: "gamecontroller.fill").font(.title2)
-                    Text(session.target.name).font(.title3.bold()).lineLimit(1)
-                    Spacer()
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 8)
-                PadScrollView {
-                    VStack(spacing: 6) {
-                        XboxRow(id: "menu-resume", title: "Resume", action: { isOpen = false }) { Image(systemName: "play.fill").foregroundStyle(Xbox.brightGreen) }
-                        if !passive {
-                            XboxRow(id: "menu-guide", title: "Press the Xbox button", action: { isOpen = false; session.sendGuideButton() }) { Image(systemName: "xbox.logo").foregroundStyle(Xbox.secondaryText) }
+        GeometryReader { proxy in
+            let short = proxy.size.height < 500
+            let inset: CGFloat = short || proxy.size.width < 380 ? 8 : 16
+            let panel = RoundedRectangle(cornerRadius: 28, style: .continuous)
+            ZStack(alignment: .trailing) {
+                Color.black.opacity(0.22).ignoresSafeArea()
+                    .onTapGesture { isOpen = false }
+                    .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    header(compact: short || proxy.size.width < 380)
+                    categories(narrow: proxy.size.width < 365)
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, short ? 8 : 14)
+                    Divider().opacity(0.4)
+                    PadScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            switch page {
+                            case .video: video
+                            case .motion: motion
+                            case .input: input
+                            case .session: actions
+                            }
                         }
-                        XboxChoiceRow(id: "menu-quality", title: session.target.kind == .home ? "Quality" : "Quality (next session)",
-                                      options: StreamQuality.allCases, label: \.label, selection: $settings.quality)
-                        XboxChoiceRow(id: "menu-scaling", title: "Scaling", options: ScalingMode.allCases, label: \.label, selection: $settings.scaling)
-                        XboxChoiceRow(id: "menu-upscaler", title: "Upscaler", options: Upscaler.allCases, label: \.label, selection: $settings.upscaler)
-                        XboxToggleRow(id: "menu-deband", title: "Debanding", isOn: $settings.deband)
-                        XboxChoiceRow(id: "menu-sharpness", title: "Sharpening", options: Array(0...10), label: { $0 == 0 ? "Off" : "\($0)" }, selection: $settings.sharpness)
-                        if settings.scaling == .fit || settings.spatialFill.isGenerated {
-                            XboxToggleRow(id: "menu-ambient", title: "Ambient bars", isOn: $settings.ambientBars)
-                        }
-                        XboxChoiceRow(id: "menu-spatialfill", title: "Spatial Fill (experimental)", options: SpatialFillMode.allCases, label: \.label, selection: $settings.spatialFill)
-                        if settings.spatialFill.isSmart {
-                            XboxChoiceRow(id: "menu-spatialfill-style", title: "Spatial Fill style", options: SpatialFillStyle.allCases, label: \.label, selection: $settings.spatialFillStyle)
-                        }
-                        if settings.spatialFill.isSmart || settings.spatialFill == .panoramic {
-                            XboxToggleRow(id: "menu-spatialfill-hud", title: "Keep the HUD's shape", isOn: $settings.spatialFillHUD)
-                        }
-                        if settings.spatialFill.isGenerated {
-                            XboxToggleRow(id: "menu-spatialfill-hud", title: "Keep the HUD out of the generated bars", isOn: $settings.spatialFillGeneratedHUD)
-                        }
-                        if settings.spatialFillCapture {
-                            XboxRow(id: "menu-capture", title: captureLabel, action: captureTestFrame) { Image(systemName: "camera").foregroundStyle(Xbox.secondaryText) }
-                        }
-                        XboxChoiceRow(id: "menu-framegen", title: "Frame generation (experimental)", options: FrameGeneration.allCases, label: \.label, selection: $settings.frameGeneration)
-                        XboxChoiceRow(id: "menu-edr", title: "HDR highlight expansion", options: EDRExpansion.allCases, label: \.label, selection: $settings.edrExpansion)
-                        XboxToggleRow(id: "menu-pacing", title: "Even out frame timing", disabled: settings.frameGeneration != .off, isOn: $settings.framePacing)
-                        XboxToggleRow(id: "menu-stats", title: "Stats overlay", isOn: $showStats)
-                        XboxToggleRow(id: "menu-framecounter", title: "Frame rate counter", isOn: $settings.frameCounter)
-                        if session.target.kind == .home {
-                            XboxToggleRow(id: "menu-onconsole", title: "Controller is paired to the console", isOn: $settings.controllerOnConsole)
-                        }
-                        if !passive {
-                            XboxChoiceRow(id: "menu-kbm", title: "Keyboard and mouse", options: KeyboardMouseMode.allCases, label: \.label, selection: $settings.keyboardMouse)
-                        }
-                        if !passive, settings.keyboardMouse == .mouseAim {
-                        XboxChoiceRow(id: "menu-mouseaim-sens", title: "Mouse aim sensitivity", options: Array(1...10), label: { "\($0)" }, selection: $settings.mouseAimSensitivity)
-                        XboxChoiceRow(id: "menu-mouseaim-curve", title: "Mouse aim fine movement", options: [0, 1, 2], label: { ["Linear", "Boosted", "Strong"][$0] }, selection: $settings.mouseAimCurve)
-                        XboxChoiceRow(id: "menu-mouseaim-vertical", title: "Mouse aim vertical speed", options: [50, 75, 100, 125, 150, 175, 200], label: { "\($0)%" }, selection: $settings.mouseAimVertical)
-                        XboxChoiceRow(id: "menu-mouseaim-aiming", title: "Mouse aim speed while aiming", options: [50, 60, 70, 80, 90, 100, 125, 150], label: { "\($0)%" }, selection: $settings.mouseAimAiming)
-                        }
-                        #if os(iOS)
-                        XboxToggleRow(id: "menu-touch", title: "On-screen controls", disabled: passive, isOn: $touchControls)
-                        #endif
-                        XboxRow(id: "menu-keyframe", title: "Request keyframe", action: { session.requestKeyframe() }) { Image(systemName: "arrow.clockwise").foregroundStyle(Xbox.secondaryText) }
-                        XboxRow(id: "menu-disconnect", title: "Disconnect", action: { session.stop(); dismiss() }) { Image(systemName: "xmark.circle").foregroundStyle(Color(red: 1, green: 0.45, blue: 0.42)) }
+                        .padding(18)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .id(page)
+                    if nav.padConnected && !short {
+                        Divider().opacity(0.4)
+                        PadHints(hints: [(.lb, ""), (.rb, "Tabs"), (.a, "Change"), (.b, "Back")])
+                            .padding(.top, 10)
+                    }
                 }
-                PadHints(hints: [(.a, "Change"), (.b, "Close")])
+                .frame(maxWidth: 402, maxHeight: 710)
+                .foregroundStyle(.white)
+                .labeledContentStyle(StreamRowStyle())
+                .background(Color(white: 0.065).opacity(opaque ? 1 : 0.58), in: panel)
+                .clipShape(panel)
+                .glassPanel(radius: 28)
+                .overlay(panel.strokeBorder(.white.opacity(0.12)).allowsHitTesting(false))
+                .shadow(color: .black.opacity(0.3), radius: 22, y: 8)
+                .padding(inset)
+                .tint(Xbox.brightGreen)
+                .environment(\.colorScheme, .dark)
+                .padScope("stream-menu", onBack: { isOpen = false }, onTab: changePage)
             }
-            .frame(maxWidth: 380)
-            .background(Color(white: 0.08).opacity(0.94))
-            .padScope("stream-menu", onBack: { isOpen = false })
         }
         .transition(.opacity)
+    }
+
+    private func header(compact: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: target.kind == .home ? "xbox.logo" : "cloud.fill")
+                .font(.system(size: compact ? 19 : 23))
+                .foregroundStyle(.white)
+                .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
+                .background(Xbox.accent.gradient, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(target.name).font(.title3.bold()).lineLimit(1)
+                if !compact {
+                    Text(demo ? "Demo" : target.kind == .home ? "Remote Play" : "Cloud Gaming")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Button {
+                nav.pointerUsed()
+                isOpen = false
+            } label: {
+                Label(demo ? "Done" : "Resume", systemImage: demo ? "checkmark" : "play.fill")
+                    .labelStyle(.titleAndIcon)
+                    .font(.headline)
+                    .lineLimit(1)
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.capsule)
+            .glassButton(prominent: true)
+            .tint(Xbox.accent)
+            .layoutPriority(1)
+            .xboxFocus(nav.isFocused("menu-resume"), corner: 24, scale: 1)
+            .padFocusable("menu-resume") { isOpen = false }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, compact ? 10 : 18)
+    }
+
+    private func categories(narrow: Bool) -> some View {
+        let picker = Picker("Stream settings", selection: $page) {
+            ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }.labelsHidden()
+        return Group {
+            if narrow || typeSize.isAccessibilitySize {
+                picker.pickerStyle(.menu)
+            } else {
+                picker.pickerStyle(.segmented)
+            }
+        }
+        .controlSize(.large)
+        .tint(.white)
+        .xboxFocus(nav.isFocused("menu-tabs"), scale: 1)
+        .padFocusable("menu-tabs", priority: 1, adjust: changePage) { changePage(1) }
+    }
+
+    @ViewBuilder private var video: some View {
+        StreamSection("Display", icon: "display") {
+            XboxChoiceRow(id: "menu-quality", title: target.kind == .home ? "Quality" : "Quality (next session)",
+                          options: StreamQuality.allCases, label: \.label, selection: $settings.quality)
+            XboxChoiceRow(id: "menu-scaling", title: "Scaling", options: ScalingMode.allCases,
+                          label: { $0.rawValue.capitalized }, selection: $settings.scaling)
+            if settings.scaling == .fit || settings.spatialFill.isGenerated {
+                XboxToggleRow(id: "menu-ambient", title: "Ambient bars", isOn: $settings.ambientBars)
+            }
+        }
+        StreamSection("Picture", icon: "slider.horizontal.3") {
+            XboxChoiceRow(id: "menu-upscaler", title: "Upscaler", options: Upscaler.allCases,
+                          label: { $0 == .videoToolbox ? "VT ML + MetalFX" : $0.label }, selection: $settings.upscaler)
+            StreamSlider(id: "menu-sharpness", title: "Sharpening", range: 0...10, value: $settings.sharpness)
+            XboxToggleRow(id: "menu-deband", title: "Debanding", isOn: $settings.deband)
+            XboxChoiceRow(id: "menu-edr", title: "HDR highlights", options: EDRExpansion.allCases,
+                          label: { $0.rawValue.capitalized }, selection: $settings.edrExpansion)
+        }
+        StreamSection("Spatial Fill · Experimental", icon: "rectangle.expand.vertical") {
+            XboxChoiceRow(id: "menu-spatialfill", title: "Mode", options: SpatialFillMode.allCases,
+                          label: spatialLabel, selection: $settings.spatialFill)
+            if settings.spatialFill.isSmart {
+                XboxChoiceRow(id: "menu-spatialfill-style", title: "Style", options: SpatialFillStyle.allCases,
+                              label: { $0.rawValue.capitalized }, selection: $settings.spatialFillStyle)
+            }
+            if settings.spatialFill.isSmart || settings.spatialFill == .panoramic {
+                XboxToggleRow(id: "menu-spatialfill-hud", title: "Preserve HUD shape", isOn: $settings.spatialFillHUD)
+            }
+            if settings.spatialFill.isGenerated {
+                XboxToggleRow(id: "menu-spatialfill-hud", title: "Exclude HUD from bars", isOn: $settings.spatialFillGeneratedHUD)
+            }
+            if settings.spatialFillCapture && !demo {
+                XboxRow(id: "menu-capture", title: captureLabel, action: captureTestFrame) { Image(systemName: "camera") }
+            }
+        }
+    }
+
+    private func spatialLabel(_ mode: SpatialFillMode) -> String {
+        switch mode {
+        case .off: "Off"
+        case .panoramic: "Panoramic"
+        case .smart: "Smart"
+        case .smartAlt: "Smart (alternate)"
+        case .generated: "Generated"
+        case .generatedFine: "Generated (fine)"
+        case .generated2: "Generated (tiled)"
+        }
+    }
+
+    @ViewBuilder private var motion: some View {
+        StreamSection("Frame generation · Experimental", icon: "square.stack.3d.up") {
+            XboxChoiceRow(id: "menu-framegen", title: "Mode", options: FrameGeneration.allCases,
+                          label: { $0.rawValue.capitalized }, selection: $settings.frameGeneration)
+        }
+        Text(settings.frameGeneration == .off ? "Generate intermediate frames to smooth 30 fps games up to 60 fps." : settings.frameGeneration.label)
+            .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 6).padding(.top, -10)
+        StreamSection("Frame timing", icon: "waveform.path.ecg") {
+            XboxToggleRow(id: "menu-pacing", title: "Even out frame timing", disabled: settings.frameGeneration != .off, isOn: $settings.framePacing)
+            XboxToggleRow(id: "menu-framecounter", title: "Frame rate counter", isOn: $settings.frameCounter)
+        }
+        if settings.frameGeneration != .off {
+            Text("Turn off frame generation to adjust frame timing.")
+                .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 6).padding(.top, -10)
+        }
+    }
+
+    @ViewBuilder private var input: some View {
+        StreamSection("Controls", icon: "gamecontroller") {
+            if target.kind == .home {
+                XboxToggleRow(id: "menu-onconsole", title: "Controller paired to Xbox", isOn: $settings.controllerOnConsole)
+            }
+            #if os(iOS)
+            XboxToggleRow(id: "menu-touch", title: "On-screen controls", disabled: passive, isOn: $touchControls)
+            #endif
+            if !passive {
+                XboxChoiceRow(id: "menu-kbm", title: "Keyboard & mouse", options: KeyboardMouseMode.allCases,
+                              label: inputLabel, selection: $settings.keyboardMouse)
+            }
+        }
+        Text(passive ? "Input goes directly to your Xbox." : settings.keyboardMouse.label)
+            .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 6).padding(.top, -10)
+        if !passive, settings.keyboardMouse == .mouseAim {
+            StreamSection("Mouse aim", icon: "computermouse") {
+                StreamSlider(id: "menu-mouseaim-sens", title: "Sensitivity", range: 1...10, value: $settings.mouseAimSensitivity)
+                XboxChoiceRow(id: "menu-mouseaim-curve", title: "Fine movement", options: [0, 1, 2],
+                              label: { ["Linear", "Boosted", "Strong"][$0] }, selection: $settings.mouseAimCurve)
+                XboxChoiceRow(id: "menu-mouseaim-vertical", title: "Vertical speed", options: [50, 75, 100, 125, 150, 175, 200],
+                              label: { "\($0)%" }, selection: $settings.mouseAimVertical)
+                XboxChoiceRow(id: "menu-mouseaim-aiming", title: "Speed while aiming", options: [50, 60, 70, 80, 90, 100, 125, 150],
+                              label: { "\($0)%" }, selection: $settings.mouseAimAiming)
+            }
+        }
+    }
+
+    private func inputLabel(_ mode: KeyboardMouseMode) -> String {
+        switch mode {
+        case .off: "Off"
+        case .gamepad: "Controller"
+        case .mouseAim: "Mouse aim"
+        case .native: "Native"
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if let session {
+            StreamMetrics(session: session)
+        } else {
+            Text("Demo preview. Live statistics and console actions are available during a stream.")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        StreamSection("Stream", icon: "antenna.radiowaves.left.and.right") {
+            XboxToggleRow(id: "menu-stats", title: "Stats overlay", isOn: $showStats)
+            if let session {
+                XboxRow(id: "menu-keyframe", title: "Request keyframe", action: { session.requestKeyframe() }) {
+                    Image(systemName: "arrow.clockwise")
+                }
+                if !passive {
+                    XboxRow(id: "menu-guide", title: "Open Xbox guide", action: { isOpen = false; session.sendGuideButton() }) {
+                        Image(systemName: "xbox.logo")
+                    }
+                }
+            }
+        }
+        if let session {
+            PadButton(id: "menu-disconnect", scale: 1, action: { session.stop(); dismiss() }) { _ in
+                Label("Disconnect", systemImage: "power")
+                    .font(.headline)
+                    .foregroundStyle(Color(red: 1, green: 0.5, blue: 0.48))
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 15))
+            }
+        }
+    }
+}
+
+/// Only this summary observes the once-a-second stats updates.
+private struct StreamMetrics: View {
+    @ObservedObject var session: StreamSession
+
+    var body: some View {
+        let stats = session.stats
+        HStack(spacing: 0) {
+            metric("FPS", stats.fps.formatted(.number.precision(.fractionLength(0))))
+            Divider()
+            metric("Mbps", stats.bitrateMbps.formatted(.number.precision(.fractionLength(1))))
+            Divider()
+            metric("RTT (ms)", stats.rttMs?.formatted(.number.precision(.fractionLength(0))) ?? "–")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 16)
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func metric(_ unit: String, _ reading: String) -> some View {
+        VStack(spacing: 4) {
+            Text(reading).font(.title2.bold()).monospacedDigit()
+            Text(unit).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct StreamRowStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                configuration.label
+                Spacer(minLength: 10)
+                configuration.content
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                configuration.label
+                configuration.content
+            }
+            .padding(.vertical, 8)
+        }
+        .tint(.white)
+    }
+}
+
+private struct StreamSection<Content: View>: View {
+    let title: String
+    let icon: String
+    let content: Content
+
+    init(_ title: String, icon: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.icon = icon
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: icon).frame(width: 17)
+                Text(title)
+            }
+                .foregroundStyle(.white.opacity(0.8))
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 5)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                Group(subviews: content) { rows in
+                    ForEach(rows) { row in
+                        if row.id != rows.first?.id { Divider().opacity(0.4) }
+                        row.frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+}
+
+private struct StreamSlider: View {
+    let id: String
+    let title: String
+    let range: ClosedRange<Int>
+    @Binding var value: Int
+    @ObservedObject private var nav = PadNavigator.shared
+
+    private func step(_ delta: Int) {
+        value = min(range.upperBound, max(range.lowerBound, value + delta))
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(title)
+                slider.frame(minWidth: 80)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                slider
+            }
+            .padding(.vertical, 8)
+        }
+        .xboxFocus(nav.isFocused(id), scale: 1)
+        .padFocusable(id, adjust: step) { value = value == range.upperBound ? range.lowerBound : value + 1 }
+    }
+
+    private var slider: some View {
+        HStack(spacing: 12) {
+            Slider(value: Binding(get: { Double(value) }, set: { value = Int($0.rounded()) }),
+                   in: Double(range.lowerBound)...Double(range.upperBound), step: 1) {
+                Text(title)
+            }
+            .labelsHidden()
+            Text("\(value)").monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 20)
+        }
     }
 }
 
@@ -598,7 +942,7 @@ struct StatusCard<Actions: View>: View {
             actions()
         }
         .padding(28)
-        .background(Color(white: 0.12).opacity(0.92), in: RoundedRectangle(cornerRadius: 14))
+        .glassPanel(radius: 26)
     }
 }
 

@@ -4,53 +4,66 @@ struct SignInView: View {
     @EnvironmentObject var auth: AuthManager
     #if os(iOS)
     @State private var verificationPage: IdentifiedURL?
-    private let subtitle = "Native Xbox Remote Play and Cloud Gaming for iPhone"
-    #else
-    private let subtitle = "Native Xbox Remote Play and Cloud Gaming for macOS"
     #endif
 
     var body: some View {
-        VStack(spacing: 22) {
-            Image(systemName: "gamecontroller.fill").font(.system(size: 60)).foregroundStyle(.white)
-            Text("iGreenLight").font(.largeTitle.bold()).foregroundStyle(.white)
-            Text(subtitle).foregroundStyle(Xbox.secondaryText).multilineTextAlignment(.center)
-
-            switch auth.state {
-            case .checking, .signingIn:
-                ProgressView("Signing in…")
-            case .awaitingCode(let code, let url):
-                VStack(spacing: 12) {
-                    Text("The sign-in page opens with this code already filled in.\nIf it doesn't, go to \(url) and enter it:")
-                        .font(.headline).multilineTextAlignment(.center).foregroundStyle(.white)
-                    Text(code).font(.system(size: 40, weight: .bold, design: .monospaced)).textSelection(.enabled).foregroundStyle(Xbox.brightGreen)
-                        .minimumScaleFactor(0.5).lineLimit(1)
-                    HStack {
-                        XboxButton(id: "signin-open", title: "Open Sign-in Page Again") { openVerification(code: code, url: url) }
-                        XboxButton(id: "signin-cancel", title: "Cancel", prominent: false) { auth.cancelSignIn() }
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 28) {
+                    VStack(spacing: 10) {
+                        Image(systemName: "gamecontroller.fill")
+                            .font(.system(size: 48, weight: .medium))
+                            .foregroundStyle(.white)
+                            .padding(.bottom, 6)
+                            .accessibilityHidden(true)
+                        Text("iGreenLight").font(.largeTitle.bold())
+                        Text("Xbox Remote Play and Cloud Gaming")
+                            .font(.title3).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
-                    ProgressView().controlSize(.small)
-                    Text("Waiting for you to finish signing in…").font(.caption).foregroundStyle(Xbox.secondaryText)
+                    signIn
                 }
-            case .failed(let msg):
-                Text(msg).foregroundStyle(.red).multilineTextAlignment(.center).frame(maxWidth: 460)
-                if auth.canRetry { XboxButton(id: "signin-tryagain", title: "Try again") { auth.retry() } }
-                XboxButton(id: "signin-retry", title: "Sign in with Microsoft") { auth.startSignIn() }
-            default:
-                XboxButton(id: "signin-start", title: "Sign in with Microsoft") { auth.startSignIn() }
-                Text("Uses the Microsoft device-code sign-in (same as Greenlight). Tokens are stored in your Keychain.")
-                    .font(.caption).foregroundStyle(Xbox.secondaryText).multilineTextAlignment(.center)
+                .padding(28)
+                .frame(maxWidth: 470)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
+        .background { ConsoleBackdrop().ignoresSafeArea() }
+        .environment(\.colorScheme, .dark)
         #if os(iOS)
-        .padding(24)
         .sheet(item: $verificationPage) { SafariView(url: $0.url).ignoresSafeArea() }
-        #else
-        .padding(40)
         #endif
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Open the page as soon as the code is issued; no copy and paste.
         .onChange(of: auth.state) { _, new in
             if case .awaitingCode(let code, let url) = new { openVerification(code: code, url: url) }
+        }
+    }
+
+    @ViewBuilder private var signIn: some View {
+        switch auth.state {
+        case .checking, .signingIn:
+            ProgressView("Signing in…")
+        case .awaitingCode(let code, let url):
+            VStack(spacing: 12) {
+                Text("The sign-in page opens with this code already filled in.\nIf it doesn't, go to \(url) and enter it:")
+                    .font(.headline).multilineTextAlignment(.center).foregroundStyle(.white)
+                Text(code).font(.system(size: 40, weight: .bold, design: .monospaced)).textSelection(.enabled).foregroundStyle(Xbox.brightGreen)
+                    .minimumScaleFactor(0.5).lineLimit(1)
+                VStack(spacing: 10) {
+                    XboxButton(id: "signin-open", title: "Reopen sign-in page") { openVerification(code: code, url: url) }
+                    XboxButton(id: "signin-cancel", title: "Cancel", prominent: false) { auth.cancelSignIn() }
+                }
+                ProgressView().controlSize(.small)
+                Text("Waiting for you to finish signing in…").font(.caption).foregroundStyle(Xbox.secondaryText)
+            }
+        case .failed(let msg):
+            Text(msg).foregroundStyle(.red).multilineTextAlignment(.center).frame(maxWidth: 460)
+            if auth.canRetry { XboxButton(id: "signin-tryagain", title: "Try again") { auth.retry() } }
+            XboxButton(id: "signin-retry", title: "Sign in with Microsoft", systemImage: "arrow.right.circle.fill", prominent: false) { auth.startSignIn() }
+        default:
+            XboxButton(id: "signin-start", title: "Sign in with Microsoft", systemImage: "arrow.right.circle.fill", prominent: false) { auth.startSignIn() }
+            Text("Your sign-in tokens are stored in Keychain.")
+                .font(.caption).foregroundStyle(Xbox.secondaryText).multilineTextAlignment(.center)
         }
     }
 

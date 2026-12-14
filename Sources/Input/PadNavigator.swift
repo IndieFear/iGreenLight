@@ -33,7 +33,7 @@ final class PadNavigator: ObservableObject {
     @Published private(set) var padConnected = false
 
     private var items: [String: Item] = [:]
-    private var scopes: [(id: String, onBack: (() -> Void)?, returnTo: String?)] = [("root", nil, nil)]
+    private var scopes: [(id: String, onBack: (() -> Void)?, onTab: ((Int) -> Void)?, returnTo: String?)] = [("root", nil, nil, nil)]
     private var refocusPending = false
 
     /// LB / RB (-1 / +1). Set by the home screen.
@@ -108,9 +108,9 @@ final class PadNavigator: ObservableObject {
         if focus == id { focus = nil; if padActive { scheduleRefocus() } }
     }
 
-    func pushScope(_ id: String, onBack: (() -> Void)?) {
+    func pushScope(_ id: String, onBack: (() -> Void)?, onTab: ((Int) -> Void)? = nil) {
         scopes.removeAll { $0.id == id }
-        scopes.append((id, onBack, focus))
+        scopes.append((id, onBack, onTab, focus))
         focus = nil
         if padActive { scheduleRefocus() }
     }
@@ -164,8 +164,10 @@ final class PadNavigator: ObservableObject {
         case .back:
             guard let back = scopes.last?.onBack else { return false }
             back()
-        case .previousTab: onTab?(-1)
-        case .nextTab: onTab?(1)
+        case .previousTab, .nextTab:
+            // A modal with tabs owns the bumpers. Never change the home screen behind a dialog.
+            let change = topScope == "root" ? onTab : scopes.last?.onTab
+            change?(event == .previousTab ? -1 : 1)
         case .select:
             // Like the directions: the first press only shows the focus, it doesn't press something unseen.
             guard wasActive, let id = focus, let item = items[id], item.scope == topScope else {
@@ -310,12 +312,17 @@ private struct PadFocusable: ViewModifier {
 private struct PadScope: ViewModifier {
     let id: String
     let onBack: (() -> Void)?
+    let onTab: ((Int) -> Void)?
     @State private var box = PadActionBox()
     func body(content: Content) -> some View {
-        let _ = box.update(onBack ?? {})
+        let _ = box.update(onBack ?? {}, onTab)
         content
             .environment(\.padScope, id)
-            .onAppear { let box = box; PadNavigator.shared.pushScope(id, onBack: onBack == nil ? nil : { box.action() }) }
+            .onAppear {
+                let box = box
+                PadNavigator.shared.pushScope(id, onBack: onBack == nil ? nil : { box.action() },
+                                              onTab: onTab == nil ? nil : { box.adjust?($0) })
+            }
             .onDisappear { PadNavigator.shared.popScope(id) }
     }
 }
@@ -326,7 +333,9 @@ extension View {
         modifier(PadFocusable(id: id, priority: priority, adjust: adjust, action: action))
     }
 
-    func padScope(_ id: String, onBack: (() -> Void)? = nil) -> some View { modifier(PadScope(id: id, onBack: onBack)) }
+    func padScope(_ id: String, onBack: (() -> Void)? = nil, onTab: ((Int) -> Void)? = nil) -> some View {
+        modifier(PadScope(id: id, onBack: onBack, onTab: onTab))
+    }
 
     /// Arrow keys, Return and Escape drive the same navigation as the controller.
     func padKeyboard() -> some View { modifier(PadKeyboard()) }

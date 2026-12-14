@@ -15,11 +15,11 @@ Xbox Remote Play and Xbox Cloud Gaming in a real Apple app: Swift, Metal and Met
 ![Platforms: macOS 15+, iOS 18+](https://img.shields.io/badge/platforms-macOS%2015%2B%20%7C%20iOS%2018%2B-lightgrey.svg)
 [![Stars](https://img.shields.io/github/stars/andreencar/iGreenLight?style=social)](https://github.com/andreencar/iGreenLight/stargazers)
 
-[**Get it on iPhone or iPad**](#installing-on-iphone-or-ipad) · [**Get it on the Mac**](#on-the-mac) · [Features](#everything-it-does) · [Setup and reference](docs/SETUP.md) · [Contributing](#contributing)
+[**Get it on iPhone or iPad**](#installing-on-iphone-or-ipad) · [**Get it on the Mac**](#on-the-mac) · [Screenshots](#screenshots) · [Features](#everything-it-does) · [Setup and reference](docs/SETUP.md) · [Contributing](#contributing)
 
 <br>
 
-![The console list, shown with demo data](.github/images/consoles.png)
+![Two consoles in the Mac app, showing their model and power state with demo data](.github/images/consoles.png)
 
 </div>
 
@@ -40,8 +40,26 @@ neither. It is written for Apple hardware and uses what that hardware is good at
 | 🎮 **Remote Play at up to 1440p** | Ask your console for 720p, 1080p or 1440p, and the app asks again when the console drifts back down. |
 | ☁️ **Cloud Gaming built in** | Your Game Pass library with box art, queue and wait times, and the same picture pipeline as Remote Play. |
 | ✨ **A picture pipeline of its own** | MetalFX Spatial upscaling, Apple's ML super-resolution, debanding, adaptive sharpening and a 10-bit path between every pass. |
-| 📱 **Made for the phone too** | A full on-screen gamepad with haptics, ambient glow in the letterbox bars, and a console-style interface you can drive entirely with a controller. |
+| 📱 **Made for the phone too** | A full on-screen gamepad with haptics, ambient glow in the letterbox bars, and controller navigation throughout the app. |
 | 🔬 **Built to be measured** | A stats overlay with frame pacing, freezes and render cost, plus a diagnostics recorder that captures a whole session for you to study. |
+
+## Screenshots
+
+Choose a console to start Remote Play, or search for a game in **Cloud Gaming**. On a Mac, the sidebar keeps both
+within reach. On iPhone and iPad, use the tabs. The screenshots below show the Mac app with demo data.
+
+| One console | Cloud Gaming |
+| --- | --- |
+| [![A single Xbox with a Remote Play button](.github/images/single-console.png)](.github/images/single-console.png) | [![Recent games and a searchable library with placeholder covers](.github/images/cloud-library.png)](.github/images/cloud-library.png) |
+
+<details>
+<summary><b>Display settings and the in-game menu</b></summary>
+
+| Settings → Display | Stream menu → Video |
+| --- | --- |
+| [![Scaling, sharpening and other display settings](.github/images/display-settings.png)](.github/images/display-settings.png) | [![Video settings in a floating panel in demo mode](.github/images/stream-menu.png)](.github/images/stream-menu.png) |
+
+</details>
 
 ## Everything it does
 
@@ -73,7 +91,9 @@ neither. It is written for Apple hardware and uses what that hardware is good at
 
 ### 🧭 The app around the game
 
-- A **console-style interface**: D-pad to move, A to select, LB and RB to switch tabs. The same on Mac, iPhone and iPad.
+- **Controller navigation** works on Mac, iPhone and iPad. Move with the D-pad, select with A and switch tabs with LB and RB.
+- **In-game settings** open when you hold Menu (≡) or select the sliders icon. Use LB and RB to switch between Video, Motion, Input and Session. Press B to return to the game.
+- **Liquid Glass** on macOS 26, iOS 26 and iPadOS 26, with standard SwiftUI materials on earlier supported versions.
 - **Stereo 48 kHz game audio** through an output of its own; on the Mac it follows your AirPods when you connect them mid-game.
 - **Stats overlay** during play, and an opt-in **diagnostics recorder** for when you want to know exactly what the stream did.
 
@@ -217,6 +237,13 @@ xcodebuild -project iGreenLight.xcodeproj -scheme iGreenLight -configuration Deb
 
 ```bash
 open build/Build/Products/Debug/iGreenLight.app
+```
+
+To explore the interface without signing in, launch the Debug build in demo mode. Select a demo console or game
+to open the stream menu without connecting to a server. Changes to saved settings also apply outside the demo.
+
+```bash
+open -n build/Build/Products/Debug/iGreenLight.app --args --ui-demo
 ```
 
 Building for your own iPhone, signing, tests and everything else is in [**Setup and reference**](docs/SETUP.md).

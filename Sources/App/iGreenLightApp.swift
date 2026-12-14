@@ -68,6 +68,7 @@ struct iGreenLightApp: App {
                 .frame(minWidth: 820, minHeight: 520)
                 .onAppear { bootstrap() }
         }
+        .defaultSize(width: 1040, height: 720)
         .commands {
             // Settings is a tab of the main window (reachable with the controller), not a separate window.
             CommandGroup(replacing: .appSettings) {

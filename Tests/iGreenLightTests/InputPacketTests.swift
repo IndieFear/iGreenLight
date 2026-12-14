@@ -121,3 +121,27 @@ import Testing
         #expect(long.map(\.start) == [0, 30, 60] && long.map(\.duration) == [30, 30, 5])
     }
 }
+
+@Suite struct ControllerNavigationTests {
+    @MainActor @Test func bumpersOnlySwitchTabsInTheActiveMenu() {
+        let nav = PadNavigator.shared
+        let home = nav.onTab
+        defer {
+            nav.onTab = home
+            nav.pointerUsed()
+        }
+        var homeSteps = [Int]()
+        var menuSteps = [Int]()
+        nav.onTab = { homeSteps.append($0) }
+        nav.pushScope("test-menu", onBack: nil, onTab: { menuSteps.append($0) })
+        nav.handle(.nextTab)
+        nav.pushScope("test-dialog", onBack: nil)
+        nav.handle(.previousTab)
+        nav.popScope("test-dialog")
+        nav.handle(.previousTab)
+        nav.popScope("test-menu")
+        nav.handle(.nextTab)
+        #expect(menuSteps == [1, -1])
+        #expect(homeSteps == [1])
+    }
+}

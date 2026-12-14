@@ -4,73 +4,117 @@ struct CloudLibraryView: View {
     @EnvironmentObject var auth: AuthManager
     @EnvironmentObject var library: LibraryModel
     @Environment(\.startStream) private var startStream
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var search = ""
 
-    var filtered: [CloudTitle] {
+    private var filtered: [CloudTitle] {
         search.isEmpty ? library.cloudTitles : library.cloudTitles.filter { $0.name.localizedCaseInsensitiveContains(search) }
     }
 
     var body: some View {
-        PadScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PageHeader(title: "Cloud Gaming") {
-                    XboxButton(id: "cloud-refresh", title: "Refresh", systemImage: "arrow.clockwise", prominent: false) {
-                        Task { await library.loadCloud(auth) }
-                    }
-                }
-                if !auth.hasXCloud {
-                    ContentUnavailableView("Cloud Gaming unavailable", systemImage: "cloud.slash",
-                                           description: Text("No xCloud token for this account (needs Game Pass Ultimate/Premium, or an unsupported region)."))
-                } else if library.loadingCloud && library.cloudTitles.isEmpty {
-                    ProgressView("Loading library…").frame(maxWidth: .infinity).padding(60)
-                } else if let err = library.cloudError {
-                    ContentUnavailableView("Couldn't load library", systemImage: "exclamationmark.triangle", description: Text(err))
-                } else {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Xbox.secondaryText)
-                        TextField("Search games", text: $search).textFieldStyle(.plain).foregroundStyle(.white)
-                            .autocorrectionDisabled()
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 9)
-                    .background(Xbox.surface, in: RoundedRectangle(cornerRadius: Xbox.corner))
-                    .frame(maxWidth: 420)
-
-                    if search.isEmpty && !library.recentTitles.isEmpty {
-                        Text("Jump back in").font(.title2.bold()).foregroundStyle(.white)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: 14) {
-                                ForEach(library.recentTitles) { t in tile(t, prefix: "recent", size: 170).frame(width: 170) }
-                            }
-                            .padding(.vertical, 10).padding(.horizontal, 6)
-                        }
-                        .padding(.horizontal, -6)
-                        Text("All games").font(.title2.bold()).foregroundStyle(.white)
-                    }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 14)], spacing: 16) {
-                        ForEach(filtered) { t in tile(t, prefix: "title", size: 140) }
-                    }
-                }
+        Group {
+            if !auth.hasXCloud {
+                ContentUnavailableView("Cloud Gaming unavailable", systemImage: "cloud.slash",
+                                       description: Text("Check your Game Pass subscription and region."))
+            } else if library.loadingCloud && library.cloudTitles.isEmpty {
+                ProgressView("Loading library…")
+            } else if let error = library.cloudError {
+                ContentUnavailableView("Couldn’t load library", systemImage: "exclamationmark.triangle", description: Text(error))
+            } else if library.cloudTitles.isEmpty {
+                ContentUnavailableView("No games available", systemImage: "gamecontroller")
+            } else {
+                games.searchable(text: $search, prompt: "Search games")
             }
-            .padding(24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .toolbar {
+            LibraryRefresh(id: "cloud-refresh", loading: library.loadingCloud) {
+                Task { await library.loadCloud(auth) }
+            }
         }
         .task { if library.cloudTitles.isEmpty { await library.loadCloud(auth) } }
     }
 
-    func tile(_ t: CloudTitle, prefix: String, size: CGFloat) -> some View {
-        PadButton(id: "\(prefix)-\(t.id)", priority: 1) {
-            startStream(StreamTarget(kind: .cloud, id: t.id, name: t.name))
-        } label: { focused in
-            VStack(alignment: .leading, spacing: 6) {
-                Color.clear.aspectRatio(1, contentMode: .fit)
-                    .overlay {
-                        AsyncImage(url: t.imageURL) { img in img.resizable().aspectRatio(contentMode: .fill) }
-                            placeholder: { Rectangle().fill(Xbox.surfaceRaised).overlay(Image(systemName: "gamecontroller").font(.title).foregroundStyle(Xbox.secondaryText)) }
+    @ViewBuilder private var games: some View {
+        let compact = sizeClass == .compact
+        let titles = filtered
+        if titles.isEmpty {
+            ContentUnavailableView.search(text: search)
+        } else {
+            PadScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if search.isEmpty && !library.recentTitles.isEmpty {
+                        Text("Jump back in").font(.title2.bold())
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(alignment: .top, spacing: 16) {
+                                ForEach(library.recentTitles) { title in
+                                    tile(title, prefix: "recent").frame(width: compact ? 148 : 178)
+                                }
+                            }
+                            .padding(6)
+                        }
+                        .padding(-6)
+                        Text("All games").font(.title2.bold()).padding(.top, 8)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: Xbox.corner))
-                Text(t.name).font(.callout.weight(focused ? .bold : .regular)).foregroundStyle(.white)
-                    .lineLimit(2).frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
-                if t.supportsMKB { Text("Mouse & keyboard").font(.caption2).foregroundStyle(Xbox.secondaryText) }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 128 : 142), spacing: 16, alignment: .top)], spacing: 22) {
+                        ForEach(titles) { title in tile(title, prefix: "title") }
+                    }
+                }
+                .padding(compact ? 16 : 26)
             }
         }
+    }
+
+    private func tile(_ title: CloudTitle, prefix: String) -> some View {
+        PadButton(id: "\(prefix)-\(title.id)", priority: 1, corner: 16) {
+            startStream(StreamTarget(kind: .cloud, id: title.id, name: title.name))
+        } label: { _ in
+            VStack(alignment: .leading, spacing: 9) {
+                Color.clear.aspectRatio(1, contentMode: .fit)
+                    .overlay {
+                        AsyncImage(url: title.imageURL) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            GameCoverPlaceholder(id: title.id)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .shadow(color: .black.opacity(0.10), radius: 5, y: 3)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title.name).font(.headline).multilineTextAlignment(.leading).lineLimit(2)
+                    if title.supportsMKB {
+                        Image(systemName: "keyboard").foregroundStyle(.secondary)
+                            .accessibilityLabel("Mouse and keyboard supported")
+                    }
+                }
+                if let publisher = title.publisher, !publisher.isEmpty {
+                    Text(publisher).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).padding(.top, -6)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Keep a title recognisable while its artwork loads or when the catalogue has no cover.
+private struct GameCoverPlaceholder: View {
+    let id: String
+
+    var body: some View {
+        let seed = id.utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 }
+        let hue = Double((seed * 137) % 360) / 360
+        let light = Color(hue: hue, saturation: 0.62, brightness: 0.95)
+        let shade = Color(hue: (hue + 0.15).truncatingRemainder(dividingBy: 1), saturation: 0.78, brightness: 0.54)
+        let center = SIMD2<Float>(0.22 + Float(seed % 5) * 0.14, 0.28 + Float(seed % 4) * 0.13)
+        MeshGradient(width: 3, height: 3, points: [
+            [0, 0], [0.5, 0], [1, 0],
+            [0, 0.5], center, [1, 0.5],
+            [0, 1], [0.5, 1], [1, 1]
+        ], colors: [shade, .black, shade, light, shade, .black, .black, light, shade])
+        .overlay {
+            Image(systemName: "gamecontroller.fill").font(.largeTitle)
+                .foregroundStyle(.white.opacity(0.82))
+        }
+        .accessibilityHidden(true)
     }
 }

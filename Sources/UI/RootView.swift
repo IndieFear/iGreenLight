@@ -2,7 +2,7 @@ import SwiftUI
 
 enum HomeTab: String, CaseIterable {
     case consoles = "Consoles", cloud = "Cloud Gaming", settings = "Settings"
-    var icon: String { switch self { case .consoles: "tv"; case .cloud: "cloud"; case .settings: "gearshape" } }
+    var icon: String { switch self { case .consoles: "gamecontroller"; case .cloud: "cloud"; case .settings: "gearshape" } }
 }
 
 extension Notification.Name {
@@ -10,13 +10,12 @@ extension Notification.Name {
     static let showSettingsTab = Notification.Name("showSettingsTab")
 }
 
-/// The dashboard: a tab strip along the top (LB / RB), the selected page, controller hints along the bottom.
+/// One selection shared by native navigation, controller shoulders and the Settings command.
 struct RootView: View {
     @EnvironmentObject var auth: AuthManager
     @EnvironmentObject var library: LibraryModel
     @ObservedObject private var nav = PadNavigator.shared
     @State private var tab: HomeTab = .consoles
-    @Environment(\.horizontalSizeClass) private var sizeClass
     #if os(iOS)
     @State private var streaming: StreamTarget?
     @State private var touchTest = TouchGamepadTestView.requested
@@ -26,14 +25,12 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            XboxBackground()
             switch auth.state {
             case .signedIn: home
             default: SignInView()
             }
         }
-        .preferredColorScheme(.dark)
-        .tint(Xbox.brightGreen)
+        .tint(Xbox.accent)
         .padKeyboard()
         // Signed out (or the sign-in expired): end that account's streams and drop its consoles and games.
         .onChange(of: auth.state) { old, new in
@@ -53,18 +50,8 @@ struct RootView: View {
     }
 
     private var home: some View {
-        VStack(spacing: 0) {
-            topBar
-            Group {
-                switch tab {
-                case .consoles: ConsoleListView()
-                case .cloud: CloudLibraryView()
-                case .settings: SettingsView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            PadHints(hints: [(.a, "Select"), (.lb, ""), (.rb, "Switch tab")])
-        }
+        navigation
+            .onChange(of: tab) { nav.resetFocus() }
         #if os(iOS)
         .environment(\.startStream, StartStreamAction { streaming = $0 })
         #else
@@ -82,46 +69,84 @@ struct RootView: View {
         let all = HomeTab.allCases
         let i = (all.firstIndex(of: tab)! + step + all.count) % all.count
         tab = all[i]
-        nav.resetFocus()
     }
 
-    private var topBar: some View {
-        HStack(spacing: sizeClass == .compact ? 4 : 10) {
-            Image(systemName: "gamecontroller.fill").font(.system(size: 24)).foregroundStyle(.white)
-                .padding(.trailing, sizeClass == .compact ? 4 : 10)
-            ForEach(HomeTab.allCases, id: \.self) { t in
-                PadButton(id: "tab-\(t.rawValue)", priority: -1, scale: 1.0) {
-                    tab = t
-                } label: { _ in
-                    VStack(spacing: 5) {
-                        Text(t.rawValue).font(.system(size: sizeClass == .compact ? 15 : 17, weight: tab == t ? .bold : .medium))
-                            .foregroundStyle(tab == t ? .white : Xbox.secondaryText)
-                            .lineLimit(1).fixedSize()
-                        Capsule().fill(tab == t ? Xbox.brightGreen : .clear).frame(height: 3)
-                    }
-                    .padding(.horizontal, sizeClass == .compact ? 8 : 12).padding(.top, 8)
-                    .fixedSize()
+    @ViewBuilder private var navigation: some View {
+        #if os(macOS)
+        NavigationSplitView {
+            List(selection: $tab) {
+                ForEach(HomeTab.allCases, id: \.self) { item in
+                    Label(item.rawValue, systemImage: item.icon)
+                        .padding(.vertical, 4)
+                        .tag(item)
+                        .xboxFocus(nav.isFocused("tab-\(item.rawValue)"), scale: 1)
+                        .padFocusable("tab-\(item.rawValue)", priority: -1) { tab = item }
                 }
             }
-            Spacer(minLength: 0)
-            if sizeClass != .compact {
-                Label(auth.gamertag ?? "Signed in", systemImage: "person.crop.circle.fill")
-                    .font(.callout.weight(.medium)).foregroundStyle(Xbox.secondaryText).lineLimit(1)
+            .listStyle(.sidebar)
+            .navigationTitle("iGreenLight")
+            .navigationSplitViewColumnWidth(min: 168, ideal: 202, max: 260)
+            .safeAreaInset(edge: .bottom) {
+                Button { tab = .settings } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.largeTitle).symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(Xbox.accent)
+                        Text(auth.gamertag ?? "Account").font(.headline).lineLimit(1)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(18)
+            }
+        } detail: {
+            page(tab)
+                .navigationTitle(tab.rawValue)
+        }
+        #else
+        TabView(selection: $tab) {
+            ForEach(HomeTab.allCases, id: \.self) { item in
+                NavigationStack {
+                    page(item)
+                        .navigationTitle(item.rawValue)
+                }
+                .tabItem { Label(item.rawValue, systemImage: item.icon) }
+                .tag(item)
             }
         }
-        .padding(.horizontal, sizeClass == .compact ? 14 : 24).padding(.top, 10).padding(.bottom, 6)
+        #endif
+    }
+
+    @ViewBuilder private func page(_ item: HomeTab) -> some View {
+        VStack(spacing: 0) {
+            switch item {
+            case .consoles: ConsoleListView()
+            case .cloud: CloudLibraryView()
+            case .settings: SettingsView()
+            }
+            PadHints(hints: [(.a, "Select"), (.lb, ""), (.rb, "Switch tab")])
+        }
     }
 }
 
-/// Page header: big title, optional trailing controls.
-struct PageHeader<Trailing: View>: View {
-    let title: String
-    @ViewBuilder var trailing: () -> Trailing
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(title).font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
-            Spacer(minLength: 8)
-            trailing()
+struct LibraryRefresh: ToolbarContent {
+    let id: String
+    let loading: Bool
+    let action: () -> Void
+    @ObservedObject private var nav = PadNavigator.shared
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button(action: action) {
+                if loading { ProgressView().controlSize(.small) }
+                else { Label("Refresh", systemImage: "arrow.clockwise") }
+            }
+            .disabled(loading)
+            .accessibilityLabel("Refresh")
+            .help("Refresh")
+            .xboxFocus(nav.isFocused(id), scale: 1)
+            .padFocusable(id) { if !loading { action() } }
         }
     }
 }
@@ -148,13 +173,13 @@ struct LogView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
-                            Text(l).font(.system(.caption, design: .monospaced)).foregroundStyle(.white.opacity(0.85))
+                            Text(l).font(.system(.caption, design: .monospaced)).foregroundStyle(.primary)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).id(i)
                         }
                     }
                     .padding(10)
                 }
-                .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: Xbox.corner))
+                .background(Xbox.surface, in: RoundedRectangle(cornerRadius: Xbox.corner))
                 .onAppear {
                     lines = Log.shared.snapshot()
                     DispatchQueue.main.async { proxy.scrollTo(lines.count - 1) }

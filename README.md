@@ -105,6 +105,24 @@ within reach. On iPhone and iPad, use the tabs. The screenshots below show the M
 
 </div>
 
+## New in 0.7.0
+
+A new look, and a round of fixes for playing with a controller. Thank you to everyone who wrote in.
+
+- **A new look for the console picker, the game library, the stream menu and the settings**, designed by
+  [IndieFear](https://github.com/IndieFear). The settings are in pages, and a controller reaches everything: the
+  bumpers walk the tabs, focus is easier to see, and every setting's explanation can be opened.
+- **On iPhone and iPad the buttons over the stream fade out**, after 3 seconds unless you change "Hide the controls
+  over the stream" in the settings. A tap on the picture brings them back. With a controller, hold Menu (≡) for the
+  stream menu, which has everything the buttons have.
+- **A controller no longer locks up or lags when its vibration fails.** On some controllers (a Backbone among them)
+  a failing vibration motor held up the buttons and sticks for seconds at a time.
+- **On an iPad, A on a controller should no longer end the stream.** The fix in 0.6.8 did not hold for everyone:
+  iPadOS still pressed a button on screen for the controller's A. The app now ignores those presses. This one has
+  not been confirmed on an iPad yet, so please report back if it still happens.
+- The console and game library pages no longer reload over and over, and on an iPhone in landscape the pages use
+  the height the title bar took.
+
 ## New in 0.6.8
 
 Two fixes for playing with a controller, both from reports on GitHub. Thank you to everyone who wrote in.

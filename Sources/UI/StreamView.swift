@@ -217,7 +217,11 @@ struct StreamView: View {
                 autoHide.start()
             }
             .onDisappear { autoHide.stop() }
-            .onChange(of: controlsShown) { autoHide.showWindowButtons(controlsShown) }
+            .onChange(of: controlsShown) {
+                autoHide.showWindowButtons(controlsShown)
+                if !controlsShown, session.dialog == nil { autoHide.hideCursorIfIdle() }
+            }
+            .onChange(of: settings.controlsHideAfter) { autoHide.restartTimer() }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { n in
                 if (n.object as? NSWindow) === StreamWindow.current { isFullScreen = true; StreamWindow.current?.toolbar?.isVisible = false }
             }
@@ -1014,11 +1018,22 @@ final class StreamMTKView: MTKView {
         super.viewDidMoveToWindow()
         window?.makeFirstResponder(self)
     }
-    override func mouseMoved(with event: NSEvent) { NSCursor.setHiddenUntilMouseMoves(true) }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+}
+
+/// Monotonic deadline for the stream controls: moving the pointer extends it without creating a new timer.
+struct StreamControlsIdleDeadline {
+    private var lastActivity: TimeInterval = 0
+
+    mutating func noteActivity(at now: TimeInterval) { lastActivity = now }
+
+    func remaining(at now: TimeInterval, delay: TimeInterval) -> TimeInterval? {
+        guard delay > 0 else { return nil }
+        return max(0, lastActivity + delay - now)
     }
 }
 
@@ -1028,27 +1043,28 @@ final class StreamMTKView: MTKView {
 final class ControlsAutoHide: ObservableObject {
     @Published private(set) var visible = true
     /// The pointer is on the bar: it stays.
-    var hovering = false { didSet { if hovering { show() } else { schedule() } } }
+    var hovering = false { didSet { if hovering != oldValue { activity() } } }
     var pointerCaptured: () -> Bool = { false }
     private var monitor: Any?
     private var pending: DispatchWorkItem?
+    private var idle = StreamControlsIdleDeadline()
 
     func start() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { [weak self] event in
-            if let self, event.window === StreamWindow.current, !self.pointerCaptured(), abs(event.deltaX) + abs(event.deltaY) >= 1 {
-                self.show()
-                self.schedule()
+            if let self, event.window === StreamWindow.current, !self.pointerCaptured(), event.deltaX != 0 || event.deltaY != 0 {
+                self.activity()
             }
             return event
         }
-        schedule()
+        activity()
     }
 
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         pending?.cancel()
+        pending = nil
         showWindowButtons(true)
     }
 
@@ -1057,18 +1073,44 @@ final class ControlsAutoHide: ObservableObject {
         StreamWindow.current?.standardWindowButton(.closeButton)?.superview?.animator().alphaValue = shown ? 1 : 0
     }
 
+    /// Hide only once after the controls fade, never on every mouse-moved event. macOS reveals it on the next
+    /// movement. Don't touch the cursor when it is captured by the game or belongs to another window.
+    func hideCursorIfIdle() {
+        guard !pointerCaptured(), !hovering, NSApp.isActive, let window = StreamWindow.current,
+              window.isKeyWindow, window.frame.contains(NSEvent.mouseLocation) else { return }
+        NSCursor.setHiddenUntilMouseMoves(true)
+    }
+
     private func show() { if !visible { visible = true } }
 
-    private func schedule() {
+    func activity() {
+        show()
+        idle.noteActivity(at: ProcessInfo.processInfo.systemUptime)
+        schedule()
+    }
+
+    func restartTimer() {
         pending?.cancel()
-        let seconds = AppSettings.shared.controlsHideAfter
-        guard seconds > 0 else { show(); return }
+        pending = nil
+        activity()
+    }
+
+    private func schedule() {
+        // A high-polling-rate mouse can deliver hundreds of events per second. Keep just one scheduled job:
+        // when it fires, check the latest deadline and wait again only if the pointer has moved meanwhile.
+        guard monitor != nil, pending == nil, !hovering,
+              let remaining = idle.remaining(at: ProcessInfo.processInfo.systemUptime,
+                                             delay: Double(AppSettings.shared.controlsHideAfter)) else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.hovering else { return }
-            self.visible = false
+            guard let self else { return }
+            self.pending = nil
+            guard self.monitor != nil, !self.hovering,
+                  let remaining = self.idle.remaining(at: ProcessInfo.processInfo.systemUptime,
+                                                      delay: Double(AppSettings.shared.controlsHideAfter)) else { return }
+            if remaining > 0 { self.schedule() } else if self.visible { self.visible = false }
         }
         pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Double(seconds), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: work)
     }
 }
 

@@ -55,6 +55,9 @@ final class MouseInput: @unchecked Sendable {
             reset()
             lock.lock(); _mode = newValue; lock.unlock()
             if newValue == .off { release() } else { autoCapture() }
+            #if os(macOS)
+            updateRawListening()
+            #endif
         }
     }
     private var enabled: Bool { mode != .off }
@@ -158,6 +161,7 @@ final class MouseInput: @unchecked Sendable {
     #if os(macOS)
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
+    private var rawListening = false
     /// The pointer belongs to the game. Main thread.
     private(set) var captured = false
 
@@ -185,10 +189,9 @@ final class MouseInput: @unchecked Sendable {
             return nil
         }
         let nc = NotificationCenter.default
-        GCMouse.mice().forEach(attachRaw)
         observers = [
             nc.addObserver(forName: .GCMouseDidConnect, object: nil, queue: .main) { [weak self] n in
-                if let m = n.object as? GCMouse { self?.attachRaw(m) }
+                if let self, self.rawListening, let m = n.object as? GCMouse { self.attachRaw(m) }
             },
             // Back in front, or just gone full screen: the game has the mouse again without a click.
             nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] n in
@@ -210,7 +213,18 @@ final class MouseInput: @unchecked Sendable {
         monitor = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
-        GCMouse.mice().forEach { $0.mouseInput?.mouseMovedHandler = nil }
+        updateRawListening()
+    }
+
+    /// There is no reason to process raw mouse reports when playing with a gamepad, when the pointer is free,
+    /// or in native mouse mode (which already reads NSEvents). Only subscribe while mouse aim owns the pointer.
+    private func updateRawListening() {
+        let wanted = monitor != nil && captured && mode == .stick
+        guard wanted != rawListening else { return }
+        rawListening = wanted
+        lock.lock(); lastRawAt = 0; announcedRaw = false; lock.unlock()
+        if wanted { GCMouse.mice().forEach(attachRaw) }
+        else { GCMouse.mice().forEach { $0.mouseInput?.mouseMovedHandler = nil } }
     }
 
     private func attachRaw(_ mouse: GCMouse) {
@@ -242,6 +256,7 @@ final class MouseInput: @unchecked Sendable {
         log("Input", "pointer captured, mouse mode \(mode)")
         captured = true
         lock.lock(); capturedForRaw = true; lock.unlock()
+        updateRawListening()
         CGAssociateMouseAndMouseCursorPosition(0)
         NSCursor.hide()
     }
@@ -251,6 +266,7 @@ final class MouseInput: @unchecked Sendable {
             log("Input", "pointer released")
             captured = false
             lock.lock(); capturedForRaw = false; lock.unlock()
+            updateRawListening()
             CGAssociateMouseAndMouseCursorPosition(1)
             NSCursor.unhide()
         }

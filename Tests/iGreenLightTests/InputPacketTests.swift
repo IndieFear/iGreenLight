@@ -2,6 +2,29 @@ import Foundation
 import Testing
 @testable import iGreenLight
 
+#if os(macOS)
+@Suite struct StreamControlsIdleTests {
+    @Test func continuousMovementExtendsTheSameDeadline() {
+        var idle = StreamControlsIdleDeadline()
+        idle.noteActivity(at: 0)
+        #expect(idle.remaining(at: 0, delay: 3) == 3)
+        // A 1000 Hz mouse moving for a second must not let the original three-second deadline hide the bar.
+        for event in 1...1000 { idle.noteActivity(at: Double(event) / 1000) }
+        #expect(idle.remaining(at: 3, delay: 3) == 1)
+        #expect(idle.remaining(at: 4, delay: 3) == 0)
+        #expect(idle.remaining(at: 10, delay: 3) == 0)
+    }
+
+    @Test func neverAndChangedDelay() {
+        var idle = StreamControlsIdleDeadline()
+        idle.noteActivity(at: 10)
+        #expect(idle.remaining(at: 11, delay: 0) == nil)
+        #expect(idle.remaining(at: 11, delay: 2) == 1)
+        #expect(idle.remaining(at: 11, delay: 5) == 4)
+    }
+}
+#endif
+
 @Suite struct InputPacketTests {
     @Test func axisClampsRoundsAndSurvivesNaN() {
         #expect(InputPacket.axis(1) == 32767)

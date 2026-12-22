@@ -89,6 +89,12 @@ struct StreamView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showStats = AppSettings.shared.showStats
     @State private var isFullScreen = false
+    #if os(macOS)
+    // Hide the labels before AppKit takes its first window snapshot.
+    @State private var launchLabelsReady = !AppSettings.shared.startFullscreen
+    #else
+    private let launchLabelsReady = true
+    #endif
     /// The options panel (sliders button, or Menu held down on a controller).
     @State private var menuOpen = false
     #if os(macOS)
@@ -137,15 +143,24 @@ struct StreamView: View {
             Color.clear.contentShape(Rectangle()).ignoresSafeArea().onTapGesture { pictureTapped() }
             if touchControls, !passive, session.phase == .streaming { TouchGamepadOverlay() }
             #endif
-            statusOverlay
-            #if os(iOS)
-            if controlsOnSide { sideControls } else { floatingControls }
-            #else
-            floatingControls
-            #endif
+            if session.target.kind != .home || session.phase.isTerminal || session.phase == .streaming {
+                statusOverlay
+                #if os(iOS)
+                if controlsOnSide { sideControls } else { floatingControls }
+                #else
+                floatingControls
+                #endif
+            }
             if showStats, session.phase == .streaming { statsOverlay }
             if settings.frameCounter, session.phase == .streaming { frameCounterOverlay }
             if settings.diagnosticsEnabled, settings.diagnosticsOverlay, session.phase == .streaming, !session.diagnosticsLines.isEmpty { diagnosticsOverlay }
+            if session.target.kind == .home, !session.phase.isTerminal {
+                RemotePlayLaunch(name: session.target.name, phase: session.phase, labelsReady: launchLabelsReady) {
+                    guard session.phase != .streaming else { return }
+                    session.stop()
+                    dismiss()
+                }
+            }
             if menuOpen { streamMenu }
             if let d = session.dialog { dialogCard(d) }
         }
@@ -211,7 +226,16 @@ struct StreamView: View {
     private func platformBehaviour(_ view: some View) -> some View {
         view
             .ignoresSafeArea()
-            .background(WindowAccessor())
+            .background(WindowAccessor { launchLabelsReady = true })
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { n in
+                if (n.object as? NSWindow) === StreamWindow.current { launchLabelsReady = true }
+            }
+            .task {
+                // AppKit may decline the request without sending didEnterFullScreen.
+                guard !launchLabelsReady, session.target.kind == .home else { return }
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                launchLabelsReady = true
+            }
             .onAppear {
                 autoHide.pointerCaptured = { [weak session] in session?.mouse.captured ?? false }
                 autoHide.start()
@@ -222,7 +246,7 @@ struct StreamView: View {
                 if (n.object as? NSWindow) === StreamWindow.current { isFullScreen = true; StreamWindow.current?.toolbar?.isVisible = false }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { n in
-                if (n.object as? NSWindow) === StreamWindow.current { isFullScreen = false }
+                if (n.object as? NSWindow) === StreamWindow.current { isFullScreen = false; launchLabelsReady = true }
             }
     }
     #else
@@ -958,6 +982,139 @@ private struct StreamSlider: View {
     }
 }
 
+/// The session enters streaming only after the first real picture is ready behind this cover.
+private struct RemotePlayLaunch: View {
+    let name: String
+    let phase: StreamSession.Phase
+    let labelsReady: Bool
+    let cancel: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var caption: String {
+        switch phase {
+        case .starting: return "Preparing Remote Play…"
+        case .provisioning(let text), .queued(let text): return text
+        case .connecting: return "Connecting to your Xbox…"
+        default: return ""
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            let compact = size.height < 500
+            let radius = max(1, min(79, size.width * 0.185, size.height * 0.12))
+            let centre = CGPoint(x: size.width / 2, y: size.height * 0.45 - (compact ? 30 : 43))
+            ZStack {
+                if phase != .streaming {
+                    mark(diameter: radius * 2)
+                        .foregroundStyle(.white)
+                        .transition(.modifier(
+                            active: Reveal(progress: 1, centre: centre, radius: radius, reduced: reduceMotion),
+                            identity: Reveal(progress: 0, centre: centre, radius: radius, reduced: reduceMotion)
+                        ))
+                    VStack(spacing: 6) {
+                        Text(name)
+                            .font(.system(size: compact ? 22 : 28, weight: .semibold, design: .rounded))
+                            .lineLimit(1).minimumScaleFactor(0.55)
+                        Text(caption)
+                            .font(.system(size: compact ? 14 : 16))
+                            .foregroundStyle(.white.opacity(0.72))
+                            .contentTransition(.opacity)
+                            // A status update can coincide with macOS resizing the window.
+                            // Keep the fade local to the text, never its screen position.
+                            .animation(nil, value: size)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: caption)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .geometryGroup()
+                    .opacity(labelsReady ? 1 : 0)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: labelsReady)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22)
+                    .position(x: centre.x, y: centre.y + radius + (compact ? 36 : 55))
+                    .zIndex(1)
+                    .transition(.opacity.animation(.easeOut(duration: 0.16)))
+
+                    XboxButton(id: "stream-cancel", title: "Cancel", prominent: false, action: cancel)
+                        .padding(.bottom, min(48, size.height * 0.06))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .zIndex(1)
+                        .transition(.opacity.animation(.easeOut(duration: 0.16)))
+                }
+            }
+            .frame(width: size.width, height: size.height)
+        }
+        .ignoresSafeArea()
+        .contentShape(Rectangle())
+        .allowsHitTesting(phase != .streaming)
+        .accessibilityHidden(phase == .streaming)
+        .animation(reduceMotion ? .easeInOut(duration: 0.18) : .linear(duration: 1.05), value: phase == .streaming)
+    }
+
+    /// The same clock drives the emblem's contraction and the opening in the cover.
+    /// Only the cover is shaded. The video already running underneath stays at native scale.
+    private struct Reveal: ViewModifier, Animatable {
+        var progress: Double
+        let centre: CGPoint
+        let radius: CGFloat
+        let reduced: Bool
+        var animatableData: Double {
+            get { progress }
+            set { progress = newValue }
+        }
+
+        func body(content: Content) -> some View {
+            GeometryReader { geo in
+                let size = geo.size
+                let reach = hypot(max(centre.x, size.width - centre.x), max(centre.y, size.height - centre.y))
+                let t = reduced ? 0 : progress
+                let pull = smoothstep(t / 0.17)
+                let burst = smoothstep((t - 0.145) / 0.16)
+                RadialGradient(colors: [Color(red: 0.02, green: 0.27, blue: 0.16),
+                                        Color(red: 0.01, green: 0.095, blue: 0.075),
+                                        Color(red: 0.008, green: 0.02, blue: 0.025)],
+                               center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0,
+                               endRadius: max(size.width * 0.45, size.height * 0.62))
+                    .colorEffect(ShaderLibrary.remotePlayReveal(.float2(centre), .float(radius),
+                                                                .float(reach), .float(t)), isEnabled: !reduced)
+                content
+                    .scaleEffect(1 - 0.26 * pull + 0.68 * burst)
+                    .opacity(1 - burst)
+                    .position(centre)
+            }
+            .opacity(reduced ? 1 - progress : 1)
+        }
+
+        private func smoothstep(_ value: Double) -> Double {
+            let x = min(1, max(0, value))
+            return x * x * (3 - 2 * x)
+        }
+    }
+
+    private func mark(diameter: CGFloat) -> some View {
+        let mint = Color(red: 0.36, green: 1, blue: 0.65)
+        return ZStack {
+            Circle().stroke(mint.opacity(0.14), lineWidth: 1.5)
+            TimelineView(.animation(paused: reduceMotion)) { tick in
+                let cycle = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4
+                Circle()
+                    .stroke(AngularGradient(colors: [.clear, .clear, mint.opacity(0.45), mint, .white, .clear],
+                                            center: .center), lineWidth: 2)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : cycle * 360))
+                    .shadow(color: mint.opacity(0.68), radius: 5)
+            }
+            Image(systemName: "xbox.logo")
+                .resizable().scaledToFit()
+                .frame(width: diameter * 0.59, height: diameter * 0.59)
+                .shadow(color: mint.opacity(0.45), radius: diameter * 0.13)
+        }
+        .frame(width: diameter, height: diameter)
+        .accessibilityHidden(true)
+    }
+}
+
 struct StatusCard<Actions: View>: View {
     let title: String
     let detail: String
@@ -1074,8 +1231,10 @@ final class ControlsAutoHide: ObservableObject {
 
 /// Registers the hosting window as the stream window (for keyboard capture) and sets a 16:9 content aspect.
 struct WindowAccessor: NSViewRepresentable {
+    let onWindowReady: () -> Void
     /// Configures the window once the view is actually in one (it often isn't yet on the next runloop turn).
     final class Probe: NSView {
+        var onWindowReady: (() -> Void)?
         private var configured = false
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -1087,11 +1246,19 @@ struct WindowAccessor: NSViewRepresentable {
             w.titlebarAppearsTransparent = true
             w.titlebarSeparatorStyle = .none
             DispatchQueue.main.async {
-                if AppSettings.shared.startFullscreen, !w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
+                if AppSettings.shared.startFullscreen, !w.styleMask.contains(.fullScreen) {
+                    w.toggleFullScreen(nil)
+                } else {
+                    self.onWindowReady?()
+                }
             }
         }
     }
-    func makeNSView(context: Context) -> NSView { Probe() }
+    func makeNSView(context: Context) -> NSView {
+        let probe = Probe()
+        probe.onWindowReady = onWindowReady
+        return probe
+    }
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 #endif

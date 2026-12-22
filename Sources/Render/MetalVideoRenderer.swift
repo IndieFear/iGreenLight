@@ -250,6 +250,14 @@ final class MetalVideoRenderer: NSObject, RTCVideoRenderer, MTKViewDelegate {
 
     // MARK: GPU state (guarded by `renderLock`)
     private let renderLock = NSLock()
+    /// Installed before attaching the track and consumed under renderLock. A decoded
+    /// size alone doesn't guarantee a drawable, and an obscured layer may not report presentation.
+    private var firstFrameCallback: (@MainActor @Sendable () -> Void)?
+
+    func whenFirstFrameReady(_ callback: @escaping @MainActor @Sendable () -> Void) {
+        renderLock.withLock { firstFrameCallback = callback }
+    }
+
     private let renderQueue = DispatchQueue(label: "app.igreenlight.render", qos: .userInteractive)
     private var rgbTexture: MTLTexture?
     private var upscaledTexture: MTLTexture?
@@ -771,6 +779,17 @@ final class MetalVideoRenderer: NSObject, RTCVideoRenderer, MTKViewDelegate {
         enc.setFragmentBytes(&params, length: MemoryLayout<PresentParams>.stride, index: 0)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
+        if let ready = firstFrameCallback {
+            firstFrameCallback = nil
+            cmd.addCompletedHandler { [weak self] buffer in
+                if buffer.status == .completed {
+                    DispatchQueue.main.async { ready() }
+                } else {
+                    // Retry on a subsequent frame, without blocking the GPU's completion thread.
+                    self?.renderQueue.async { [weak self] in self?.whenFirstFrameReady(ready) }
+                }
+            }
+        }
         if let item {
             // When this frame really reaches the glass, for the pacing numbers and whoever else wants to know
             // (who is told of the console's frames only, not of generated ones).

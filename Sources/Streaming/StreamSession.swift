@@ -377,6 +377,9 @@ final class StreamSession: ObservableObject {
     /// keyboard as a gamepad with the mouse, if asked for, as its right stick.
     func applyInputMode() {
         let passive = sendsNoInput
+        #if os(macOS)
+        if inputPump != nil { GamepadInput.shared.forwardHomeButton(!passive) }
+        #endif
         if passive { releaseKeyboardAndMouse() }
         keyboard.mkbMode = !passive && settings.mouseKeyboard
         mouse.mode = passive ? .off : settings.mouseKeyboard ? .native : settings.mouseAim ? .stick : .off
@@ -588,6 +591,9 @@ final class StreamSession: ObservableObject {
 
     private func teardown() {
         stopped = true
+        #if os(macOS)
+        if inputPump != nil { GamepadInput.shared.forwardHomeButton(false) }
+        #endif
         GamepadInput.shared.stopRumble()
         applyAWDLHold()
         if let rec = recorder {

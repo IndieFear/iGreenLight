@@ -55,6 +55,8 @@ final class StreamSession: ObservableObject {
     private var inputTimer: DispatchSourceTimer?
     private var inputPump: InputPump?
     private var attachedVideo = false
+    private var iceConnected = false
+    private var firstFrameReady = false
     private var videoTrack: RTCVideoTrack?
     private var audioTrack: RTCAudioTrack?
     private var stopped = false
@@ -74,6 +76,13 @@ final class StreamSession: ObservableObject {
         if case .failure(let error) = made { rendererError = error.localizedDescription } else { rendererError = nil }
         applySettings()
         renderer?.onFrameSize = { [weak self] w, h in self?.decodedSize = (w, h) }
+        if target.kind == .home {
+            renderer?.whenFirstFrameReady { [weak self] in
+                guard let self, !self.stopped else { return }
+                self.firstFrameReady = true
+                self.finishConnectingIfReady()
+            }
+        }
     }
 
     func start() {
@@ -260,6 +269,14 @@ final class StreamSession: ObservableObject {
     }
 
     // MARK: WebRTC wiring
+    /// ICE and the first rendered picture can arrive in either order. Keep the existing
+    /// connection timeout and Cancel action available until Remote Play has both.
+    private func finishConnectingIfReady() {
+        guard !stopped, case .connecting = phase, iceConnected,
+              target.kind == .cloud || firstFrameReady else { return }
+        phase = .streaming
+    }
+
     private func wire(_ rtc: WebRTCClient) {
         let renderer = self.renderer
         rtc.onVideoTrack = { [weak self] track in
@@ -281,7 +298,8 @@ final class StreamSession: ObservableObject {
                 guard let self else { return }
                 switch state {
                 case .connected, .completed:
-                    if case .connecting = self.phase { self.phase = .streaming }
+                    self.iceConnected = true
+                    self.finishConnectingIfReady()
                 case .failed:
                     if self.rtc?.behindSymmetricNAT == true {
                         log("ICE", "failed behind a symmetric NAT: this network maps every destination to a different public port")
@@ -290,6 +308,7 @@ final class StreamSession: ObservableObject {
                         self.fail("Could not connect (ICE failed). Check that the console is reachable and Remote Play is enabled.")
                     }
                 case .disconnected:
+                    self.iceConnected = false
                     log("Stream", "ICE disconnected (may recover)")
                 default: break
                 }
@@ -414,7 +433,11 @@ final class StreamSession: ObservableObject {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 30_000_000_000)
             guard let self, !self.stopped, case .connecting = self.phase else { return }
-            self.fail("Could not connect within 30 seconds. Check that the console is reachable and Remote Play is enabled.")
+            if self.iceConnected {
+                self.fail("Connected to Xbox, but no video appeared within 30 seconds. Try reconnecting.")
+            } else {
+                self.fail("Could not connect within 30 seconds. Check that the console is reachable and Remote Play is enabled.")
+            }
         }
     }
 

@@ -389,10 +389,13 @@ private final class Presented: @unchecked Sendable {
         #expect(renderer.drawOnArrival && renderer.chromaUpsampling && renderer.maxUpscaler == .videoToolbox)
         #expect(renderer.secondsSinceLastFrame == nil && renderer.recentGPUMs == nil)
         let presented = Presented()
+        var reveals = 0
+        renderer.whenFirstFrameReady { reveals += 1 }
         renderer.onFramePresented = { rtp, arrived, shown in presented.add(rtp, arrived, shown) }
         let v = view(renderer)
         v.draw()   // one tick: the renderer learns the layer
         #expect(renderer.framesRendered == 0)
+        #expect(reveals == 0)
         for (i, format) in [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
                             kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange].enumerated() {
             let f = try frame(format, rtp: Int32(3000 * (i + 1)))
@@ -402,7 +405,8 @@ private final class Presented: @unchecked Sendable {
         }
         #expect((renderer.secondsSinceLastFrame ?? -1) >= 0)
         // Each frame is reported once, with its own timestamp, shown no earlier than it arrived.
-        try await wait { presented.all.count == 3 }
+        try await wait { presented.all.count == 3 && reveals > 0 }
+        #expect(reveals == 1)
         #expect(presented.all.map(\.rtp) == [3000, 6000, 9000])
         for p in presented.all { #expect(p.shown >= p.arrived && p.shown - p.arrived < 2, "\(p)") }
         #expect(renderer.upscaleStatus.contains("320x180→480x270"), "\(renderer.upscaleStatus)")

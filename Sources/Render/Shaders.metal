@@ -482,3 +482,56 @@ fragment float4 framegen_compose_fragment(VOut in [[stage_in]],
     }
     return total > 0.0 ? sum / total : t0.sample(s, in.uv);
 }
+
+// MARK: Remote Play reveal
+// SwiftUI draws only the cover. The live Metal surface below it is never sampled or transformed.
+[[ stitchable ]] half4 remotePlayReveal(float2 position, half4 cover, float2 centre, float radius,
+                                       float reach, float progress) {
+    if (progress <= 0.0) return cover;
+    if (progress >= 1.0) return half4(0.0);
+
+    // From the loading ring to the furthest corner, in units of the ring radius.
+    float2 p = (position - centre) / radius;
+    float d = length(p);
+    float2 n = p / max(d, 0.0001);
+    float pull = smoothstep(0.0, 0.17, progress);
+    float release = saturate((progress - 0.145) / 0.855);
+    float wave = release * release * (3.0 - 2.0 * release);
+    float front = 1.0 - 0.26 * pull + (reach / radius + 1.0) * wave;
+    float surge = smoothstep(0.12, 0.26, progress);
+    float fade = 1.0 - smoothstep(0.55, 1.0, progress);
+
+    // Four gently curved lobes of light follow the diagonals of the mark.
+    float angle = d > 0.0001 ? atan2(n.y, n.x) : 0.0;
+    float crossLight = pow(abs(2.0 * n.x * n.y), 5.0);
+    float bend = 0.08 * sin(angle * 6.0 + release * 8.0) + 0.04 * cos(angle * 11.0 - release * 7.0);
+    float delta = d - front * (1.0 + surge * (0.13 * crossLight + bend));
+    float feather = 0.27 + front * 0.17;
+    float aperture = smoothstep(-feather, feather, delta);
+    float opacity = mix(1.0, aperture, surge) * (1.0 - smoothstep(0.33, 0.93, progress));
+
+    // A soft mint rim, a fine trailing echo and a narrow horizontal glint at release.
+    float rim = exp(-abs(delta) * 3.9);
+    float echo = exp(-abs(delta + 0.13 * front) * 17.0);
+    float core = exp(-abs(delta) * 32.0);
+    float flicker = 0.72 + 0.28 * sin(angle * 3.0 - release * 16.0);
+    float bloom = exp(-abs(progress - 0.19) * 16.0);
+    float glint = bloom * exp(-abs(p.x) * 0.63) * (exp(-abs(p.y) * 32.0) + 0.4 * exp(-d * 1.3));
+    float3 mint = float3(0.15, 1.0, 0.56);
+    float3 white = float3(0.82, 1.0, 0.96);
+    float3 light = mint * (rim * 0.93 + 0.46 * echo * surge + 0.36 * exp(-abs(delta) / feather)) * flicker;
+    light += white * (core * 1.3 + glint * 1.7);
+    light += mint * bloom * (0.35 + crossLight) * exp(-d * 0.66);
+
+    // Short, independently spaced streaks travel with the wave and taper out behind it.
+    float lane = (angle / (2.0 * M_PI_F) + 0.5) * 192.0;
+    float seed = hash12(float2(floor(lane), 17.0));
+    float head = delta + (seed - 0.52) * front * 0.53;
+    float streak = exp(-abs(fract(lane) - 0.5) * 21.0 - abs(head) * (head > 0.0 ? 29.0 : 1.9));
+    light += mix(mint, white, seed) * streak * smoothstep(0.32, 1.0, seed) * surge * 1.5;
+
+    light = 1.0 - exp(-light * pull * fade);
+    // Premultiplied alpha lets the real picture appear inside the opening.
+    float alpha = opacity + (1.0 - opacity) * light.g;
+    return half4(half3(float3(cover.rgb) * opacity * (1.0 - light) + light), half(alpha));
+}

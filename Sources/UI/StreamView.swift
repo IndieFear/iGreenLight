@@ -423,7 +423,9 @@ struct StreamView: View {
         case .starting: StatusCard(title: session.target.name, detail: "Starting…", spinner: true) { cancelButton }
         case .provisioning(let s), .connecting(let s), .queued(let s):
             StatusCard(title: session.target.name, detail: s, spinner: true) { cancelButton }
-        case .ended(let s):
+        case .ended(_, byConsole: true):
+            Color.clear.onAppear { dismiss() }
+        case .ended(let s, byConsole: false):
             StatusCard(title: "Stream ended", detail: s, spinner: false) { XboxButton(id: "stream-close", title: "Close") { dismiss() } }
         case .failed(let s):
             StatusCard(title: "Couldn't stream", detail: s, spinner: false) { XboxButton(id: "stream-close", title: "Close") { dismiss() } }

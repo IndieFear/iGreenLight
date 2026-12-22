@@ -22,7 +22,39 @@ final class GamepadInput: @unchecked Sendable {
     /// Controllers by slot: the gamepad index the console sees. A controller keeps its slot for as long as it is
     /// connected (another one disconnecting doesn't move it); a new one takes the lowest free slot of the four.
     /// Refreshed when a controller connects or disconnects, so the 250 Hz input loop doesn't ask GameController each tick.
-    private var connected: [(slot: Int, controller: GCController)] = []
+    private struct Slot {
+        let slot: Int
+        let controller: GCController
+        let home: GCControllerButtonInput?
+        #if os(macOS)
+        var previousGesture: GCControllerElement.SystemGestureState?
+
+        mutating func forwardHome(_ enabled: Bool) {
+            guard let home else { return }
+            if enabled, previousGesture == nil {
+                previousGesture = home.preferredSystemGestureState
+                home.preferredSystemGestureState = .disabled
+                log("Gamepad", "Requested direct Home button input for pad \(slot)")
+            } else if !enabled, let previousGesture {
+                home.preferredSystemGestureState = previousGesture
+                self.previousGesture = nil
+            }
+        }
+        #endif
+    }
+
+    private var connected: [Slot] = []
+
+    #if os(macOS)
+    private var forwardingHome = false
+
+    /// Limit the gesture override to sessions where the Mac sends controller input.
+    func forwardHomeButton(_ enabled: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        forwardingHome = enabled
+        for index in connected.indices { connected[index].forwardHome(enabled) }
+    }
+    #endif
 
     init() {
         GCController.shouldMonitorBackgroundEvents = true
@@ -44,10 +76,23 @@ final class GamepadInput: @unchecked Sendable {
     private func refreshControllers() {
         let present = GCController.controllers().filter { $0.extendedGamepad != nil }
         lock.lock(); defer { lock.unlock() }
+        #if os(macOS)
+        for index in connected.indices where !present.contains(where: { $0 === connected[index].controller }) {
+            connected[index].forwardHome(false)
+        }
+        #endif
         var kept = connected.filter { entry in present.contains { $0 === entry.controller } }
         for c in present where !kept.contains(where: { $0.controller === c }) {
             guard let slot = (0..<4).first(where: { s in !kept.contains { $0.slot == s } }) else { break }
-            kept.append((slot, c))
+            #if os(macOS)
+            let home = c.physicalInputProfile.buttons[GCInputButtonHome] ?? c.extendedGamepad?.buttonHome
+            var entry = Slot(slot: slot, controller: c, home: home)
+            if home == nil { log("Gamepad", "No Home button exposed for pad \(slot)") }
+            entry.forwardHome(forwardingHome)
+            kept.append(entry)
+            #else
+            kept.append(Slot(slot: slot, controller: c, home: c.extendedGamepad?.buttonHome))
+            #endif
         }
         connected = kept.sorted { $0.slot < $1.slot }
         #if os(iOS)
@@ -72,7 +117,7 @@ final class GamepadInput: @unchecked Sendable {
         rumbleRetryAt = rumbleRetryAt.filter { alive.contains($0.key.owner) }
     }
 
-    private var slots: [(slot: Int, controller: GCController)] { lock.lock(); defer { lock.unlock() }; return connected }
+    private var slots: [Slot] { lock.lock(); defer { lock.unlock() }; return connected }
 
     // MARK: Menu held for the stream menu
     private let holdLock = NSLock()
@@ -132,17 +177,17 @@ final class GamepadInput: @unchecked Sendable {
     }
 
     private func liveFrames() -> [GamepadFrame] {
-        slots.compactMap { slot, c in
-            guard let g = c.extendedGamepad else { return nil }
+        slots.compactMap { entry in
+            guard let g = entry.controller.extendedGamepad else { return nil }
             var f = GamepadFrame()
-            f.index = UInt8(slot)
+            f.index = UInt8(entry.slot)
             f.a = g.buttonA.isPressed; f.b = g.buttonB.isPressed; f.x = g.buttonX.isPressed; f.y = g.buttonY.isPressed
             f.leftShoulder = g.leftShoulder.isPressed; f.rightShoulder = g.rightShoulder.isPressed
             f.leftThumb = g.leftThumbstickButton?.isPressed ?? false
             f.rightThumb = g.rightThumbstickButton?.isPressed ?? false
             f.menu = menuForGame(g)
             f.view = g.buttonOptions?.isPressed ?? false
-            f.nexus = g.buttonHome?.isPressed ?? false
+            f.nexus = entry.home?.isPressed ?? false
             f.dpadUp = g.dpad.up.isPressed; f.dpadDown = g.dpad.down.isPressed
             f.dpadLeft = g.dpad.left.isPressed; f.dpadRight = g.dpad.right.isPressed
             // GameController: +Y is up, same as the Xbox wire format.

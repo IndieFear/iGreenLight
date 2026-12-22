@@ -21,7 +21,7 @@ final class StreamSession: ObservableObject {
         case queued(String)
         case connecting(String)
         case streaming
-        case ended(String)
+        case ended(String, byConsole: Bool = false)
         case failed(String)
 
         var isTerminal: Bool { if case .ended = self { return true }; if case .failed = self { return true }; return false }
@@ -316,7 +316,7 @@ final class StreamSession: ObservableObject {
             Task { @MainActor in self?.startInputLoop(padZeroRegistered: registerPad) }
         }
         rtc.message.onServerDisconnect = { [weak self] in
-            Task { @MainActor in self?.end("The \(self?.target.kind == .home ? "console" : "server") ended the session.") }
+            Task { @MainActor in self?.serverDidDisconnect() }
         }
         rtc.message.onDialog = { [weak self] id, title, text, buttons in
             Task { @MainActor in self?.dialog = Dialog(id: id, title: title, text: text, buttons: buttons) }
@@ -576,9 +576,10 @@ final class StreamSession: ObservableObject {
         teardown()
     }
 
-    private func end(_ msg: String) {
+    private func serverDidDisconnect() {
         guard !phase.isTerminal else { return }
-        phase = .ended(msg)
+        let home = target.kind == .home
+        phase = .ended("The \(home ? "console" : "server") ended the session.", byConsole: home)
         teardown()
     }
 
@@ -599,7 +600,7 @@ final class StreamSession: ObservableObject {
         if let rec = recorder {
             let reason: String
             switch phase {
-            case .ended(let m): reason = "ended: \(m)"
+            case .ended(let m, _): reason = "ended: \(m)"
             case .failed(let m): reason = "failed: \(m)"
             default: reason = "stopped"
             }

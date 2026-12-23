@@ -20,6 +20,7 @@ struct SettingsView: View {
     #if os(iOS)
     @State private var tryingTouchControls = false
     #else
+    @ObservedObject private var updates = MacUpdates.shared
     @State private var awdlHelper: AWDLHelperStatus?
     @State private var awdlService = SMAppService.Status.notRegistered
     @State private var awdlNote: String?
@@ -144,7 +145,18 @@ struct SettingsView: View {
             #endif
         }
         Section("About") {
-            XboxRow(id: "set-licenses", title: "Open-source licences", detail: "Greenlight, WebRTC and the libraries inside it", action: { showLicenses = true }) {
+            #if os(macOS)
+            if updates.configured {
+                XboxToggleRow(id: "set-auto-updates", title: "Automatically check for updates",
+                              isOn: Binding(get: { updates.automatic }, set: updates.setAutomatic))
+            } else {
+                XboxRow(id: "set-releases", title: "Check for updates",
+                        detail: "Check GitHub for a manual download.", action: updates.check) {
+                    Image(systemName: "arrow.up.right.square").foregroundStyle(Xbox.secondaryText)
+                }
+            }
+            #endif
+            XboxRow(id: "set-licenses", title: "Open-source licences", detail: "Greenlight, Sparkle, WebRTC and their dependencies", action: { showLicenses = true }) {
                 Image(systemName: "chevron.right").foregroundStyle(Xbox.secondaryText)
             }
         }

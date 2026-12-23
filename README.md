@@ -105,6 +105,18 @@ within reach. On iPhone and iPad, use the tabs. The screenshots below show the M
 
 </div>
 
+## New in 0.7.1
+
+Mostly Remote Play and the Mac, much of it from [IndieFear](https://github.com/IndieFear).
+
+- **Remote Play has a new launch screen.** It shows the console and the progress while connecting, then opens onto
+  the game once the first picture is there. It has been tried on the Mac only, so please report it if a stream on
+  iPhone or iPad stays on that screen.
+- **On the Mac, the Xbox button on your controller now reaches the console** during a stream: press it for the guide,
+  hold it for the power menu.
+- **The stream closes by itself when the console ends the session**, for example when you turn the Xbox off.
+- **On the Mac, the pointer no longer stutters** over a full-screen stream.
+
 ## New in 0.7.0
 
 A new look, and a round of fixes for playing with a controller. Thank you to everyone who wrote in.

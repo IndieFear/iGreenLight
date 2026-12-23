@@ -12,6 +12,7 @@
 		0B27974F346D0BA062E098B2 /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD8E37C5B39C5C433B6BFE40 /* AuthManager.swift */; };
 		0E0D88A13FD685D869B4620A /* WebRTCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3C1A5AC30532D33BB5E6A29 /* WebRTCClient.swift */; };
 		0F5DEE44862FA9A3C22807CB /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE5EFBE63239FAD05D90FA6 /* Keychain.swift */; };
+		0F9D205855B4D839BA4C9F87 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = D5C5BDBB005BF604292C2A7F /* WebRTC */; };
 		106296D7925ECCCE46D9710B /* Channels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3131402ED84A6C958FAEE8E0 /* Channels.swift */; };
 		110418F6BBC101D3E4D2191D /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03ED4B9FBB640CA9E6159FF9 /* Log.swift */; };
 		15CD441DB4BF5BC17DC99CC2 /* SpatialFillTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F340549B30363A8F487A335 /* SpatialFillTrackerTests.swift */; };
@@ -49,7 +50,7 @@
 		4C734469C3FD85B7F342896C /* StreamStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EC7221FDCA4ED27A2C5E38F /* StreamStats.swift */; };
 		4F5AF6857C5D29EA1452A9D9 /* DeviceInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8733452502A5EB9AF49C111 /* DeviceInfo.swift */; };
 		522D956C800C45B2E5A676CC /* TouchGamepad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A1F36C2109FB0446DC70C15 /* TouchGamepad.swift */; };
-		5293D76E0D7441C380B6093B /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = D5C5BDBB005BF604292C2A7F /* WebRTC */; };
+		5293D76E0D7441C380B6093B /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = ED1F645E7933E684D9182348 /* Sparkle */; };
 		532407D8CFE3FAC9EE6B8472 /* Licenses in Resources */ = {isa = PBXBuildFile; fileRef = 0DA47EE4442A811B6BEFDFAE /* Licenses */; };
 		532715D006C85A6F7B53E0E2 /* ObjCGuard.m in Sources */ = {isa = PBXBuildFile; fileRef = 6A44A83552E84CA5826B210D /* ObjCGuard.m */; };
 		53973E55FDC2AFD4BCD0337B /* SpatialFillGeneratedHUDTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3E1B4BE62AF2AE33A077349 /* SpatialFillGeneratedHUDTests.swift */; };
@@ -94,8 +95,10 @@
 		A1B3B260603921A3BEA84B5B /* VTSuperResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = B47849DFBD9276F1F84E07C2 /* VTSuperResolution.swift */; };
 		A3B15063BD557E9E4E0878B3 /* StreamSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D64985A4D6C05D3983A0F75 /* StreamSession.swift */; };
 		A54402230D8B56C3103FC038 /* SelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = B92DF341A07782B66F9972F8 /* SelfTest.swift */; };
+		A60609DF8ACB36913C3E97B4 /* MacUpdatesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54800D8347C8623C87770BC9 /* MacUpdatesTests.swift */; };
 		A61513CBC727D476880EB433 /* StatsExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A549630D36561882E88F300 /* StatsExtractor.swift */; };
 		A616883471D80B6C20269FC4 /* ICE.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4623FD878F55005D8EBBD928 /* ICE.swift */; };
+		A86C60BABC470E3185F1AA5E /* MacUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00422CFB33519F8F6355FCDB /* MacUpdates.swift */; };
 		A8F12237BDC034EC9086A20B /* XboxTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEDF1C388561290CC162C080 /* XboxTheme.swift */; };
 		A9F5BDFF519887ABDF6EAD15 /* SpatialFillTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00889ECF3CC80450ABEB5F75 /* SpatialFillTracker.swift */; };
 		AA9EF744E0BBA1116FF4AA9A /* MouseStickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C286B96942B31CD2ACCB3A /* MouseStickTests.swift */; };
@@ -119,6 +122,7 @@
 		C1D7996E5FCF9216471F9156 /* MouseInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 828C580048A6525282EB368A /* MouseInput.swift */; };
 		C23D9CA0740A8BBAA31F4AD2 /* FrameGeneration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B13A233FB9DC069EEDF66DDA /* FrameGeneration.swift */; };
 		C328A610D87D67DC959292C0 /* HTTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28D6F4C09D0355D56F86BE57 /* HTTP.swift */; };
+		C38D45851EC0193E147AA186 /* MacUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00422CFB33519F8F6355FCDB /* MacUpdates.swift */; };
 		C3E3531C168D460EE6DEBA93 /* SmartGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23B73A3E90AC3DEBBFED17FD /* SmartGlass.swift */; };
 		C44FCFB658C4DA7B0D28F376 /* main.c in Sources */ = {isa = PBXBuildFile; fileRef = BBC898518C9E13A0E7FE86CA /* main.c */; };
 		C54D27BF7D5558839A316613 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5150C6F54F9B691D7AFBEBA5 /* SettingsView.swift */; };
@@ -207,6 +211,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		00422CFB33519F8F6355FCDB /* MacUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacUpdates.swift; sourceTree = "<group>"; };
 		007AEE36931BC52C29D0A8DF /* FrameGenerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameGenerationTests.swift; sourceTree = "<group>"; };
 		008870062782A81DC569DA20 /* GamepadInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadInput.swift; sourceTree = "<group>"; };
 		00889ECF3CC80450ABEB5F75 /* SpatialFillTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialFillTracker.swift; sourceTree = "<group>"; };
@@ -240,6 +245,7 @@
 		49A59C212D7A4D2E09FCD603 /* ICEHelperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ICEHelperTests.swift; sourceTree = "<group>"; };
 		49D02364EDE2954CB6EE84D6 /* APITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APITests.swift; sourceTree = "<group>"; };
 		5150C6F54F9B691D7AFBEBA5 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		54800D8347C8623C87770BC9 /* MacUpdatesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacUpdatesTests.swift; sourceTree = "<group>"; };
 		5571C4F99B8F55257DB18C96 /* KeyboardInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardInput.swift; sourceTree = "<group>"; };
 		592BEECE0179C97B9477E8E7 /* AWDLHold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWDLHold.swift; sourceTree = "<group>"; };
 		5B8289D75E1A72175065AA1E /* SDPAndBitstreamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SDPAndBitstreamTests.swift; sourceTree = "<group>"; };
@@ -323,7 +329,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5293D76E0D7441C380B6093B /* WebRTC in Frameworks */,
+				5293D76E0D7441C380B6093B /* Sparkle in Frameworks */,
+				0F9D205855B4D839BA4C9F87 /* WebRTC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -356,6 +363,7 @@
 				49A59C212D7A4D2E09FCD603 /* ICEHelperTests.swift */,
 				FA79ADA487431F4670765730 /* InputPacketTests.swift */,
 				F7F39D45BDB5D8466DF37EFF /* KeyboardMapTests.swift */,
+				54800D8347C8623C87770BC9 /* MacUpdatesTests.swift */,
 				38C286B96942B31CD2ACCB3A /* MouseStickTests.swift */,
 				07351F7069AC6FFD5CE121EC /* QualityGovernorTests.swift */,
 				E627A6E0AB7D11DBAC157081 /* RedactTests.swift */,
@@ -519,6 +527,7 @@
 			children = (
 				9EDCEF4D1493B49AEE542F22 /* iGreenLightApp.swift */,
 				03ED4B9FBB640CA9E6159FF9 /* Log.swift */,
+				00422CFB33519F8F6355FCDB /* MacUpdates.swift */,
 				8D47142685207F4194FAB963 /* Platform.swift */,
 				2CBFCDB449DAFF13F94505BF /* Settings.swift */,
 			);
@@ -617,6 +626,7 @@
 			);
 			name = iGreenLight;
 			packageProductDependencies = (
+				ED1F645E7933E684D9182348 /* Sparkle */,
 				D5C5BDBB005BF604292C2A7F /* WebRTC */,
 			);
 			productName = iGreenLight;
@@ -715,6 +725,7 @@
 			mainGroup = E4919ECC837CB3713A3F559B;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				B8CB5BBAAC429701F1FA63FE /* XCRemoteSwiftPackageReference "Sparkle" */,
 				9E5BE8AAB8CD4A270E33FD33 /* XCRemoteSwiftPackageReference "WebRTC" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -765,6 +776,7 @@
 				3632B02D1FAF8B39744ECAA7 /* ICEHelperTests.swift in Sources */,
 				903285BCDF72FF53E76D33DB /* InputPacketTests.swift in Sources */,
 				B533E40E3C25592397F1DDCF /* KeyboardMapTests.swift in Sources */,
+				A60609DF8ACB36913C3E97B4 /* MacUpdatesTests.swift in Sources */,
 				AA9EF744E0BBA1116FF4AA9A /* MouseStickTests.swift in Sources */,
 				1754B3EA542931C0B111D87B /* QualityGovernorTests.swift in Sources */,
 				78D9072893443A9CFB5F6D1C /* RedactTests.swift in Sources */,
@@ -813,6 +825,7 @@
 				0F5DEE44862FA9A3C22807CB /* Keychain.swift in Sources */,
 				110418F6BBC101D3E4D2191D /* Log.swift in Sources */,
 				D8DB5969E019A6C1F3306518 /* LumaKernel.c in Sources */,
+				C38D45851EC0193E147AA186 /* MacUpdates.swift in Sources */,
 				6F1D78EFB91C024BC0E67E06 /* MetalVideoRenderer.swift in Sources */,
 				8098064451FE944F2A34B996 /* MicrosoftAuth.swift in Sources */,
 				C9880B2960C0DFD2820378BF /* MouseInput.swift in Sources */,
@@ -889,6 +902,7 @@
 				880D7C936D5C9514BC3661B1 /* Keychain.swift in Sources */,
 				C72C8AEAEF11E5F85B99A19B /* Log.swift in Sources */,
 				1C8C12ED82AAE9C4E1D39D8D /* LumaKernel.c in Sources */,
+				A86C60BABC470E3185F1AA5E /* MacUpdates.swift in Sources */,
 				921811E45EE77FDF988F3869 /* MetalVideoRenderer.swift in Sources */,
 				F2DE5B964F6E7AD126F0C8FE /* MicrosoftAuth.swift in Sources */,
 				C1D7996E5FCF9216471F9156 /* MouseInput.swift in Sources */,
@@ -1277,6 +1291,14 @@
 				version = 157.0.0;
 			};
 		};
+		B8CB5BBAAC429701F1FA63FE /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.11.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1289,6 +1311,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 9E5BE8AAB8CD4A270E33FD33 /* XCRemoteSwiftPackageReference "WebRTC" */;
 			productName = WebRTC;
+		};
+		ED1F645E7933E684D9182348 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B8CB5BBAAC429701F1FA63FE /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

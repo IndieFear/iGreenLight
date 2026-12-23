@@ -53,6 +53,20 @@ APP="$DERIVED/Build/Products/Release/iGreenLight.app"
 [ -d "$APP" ] || fail "no app at $APP"
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
 
+SPARKLE_KEY=$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$APP/Contents/Info.plist")
+SPARKLE_BIN="$DERIVED/SourcePackages/artifacts/sparkle/Sparkle/bin"
+if [[ -n "$SPARKLE_KEY" ]]; then
+  [[ "$NOTARIZE" == 1 ]] || fail "Sparkle releases require notarization"
+  [[ "$("$SPARKLE_BIN/generate_keys" --account iGreenLight -p)" == "$SPARKLE_KEY" ]] \
+    || fail "the Sparkle signing key does not match SUPublicEDKey"
+  if [[ "$UPLOAD" == 1 ]]; then
+    export GH_REPO=andreencar/iGreenLight
+    gh release view mac-updates >/dev/null || fail "create the mac-updates release first (see CONTRIBUTING.md)"
+  fi
+else
+  echo "No SPARKLE_PUBLIC_KEY configured. Publishing the DMG alone will not update the Sparkle feed."
+fi
+
 echo "== check the signature"
 codesign --verify --deep --strict "$APP"
 HELPER="$APP/Contents/MacOS/awdl-helper"
@@ -103,8 +117,22 @@ if [[ $NOTARIZE == 1 ]]; then
   spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
 fi
 
+TAG="v$VERSION"
+if [[ -n "$SPARKLE_KEY" ]]; then
+  echo "== sign the final disk image and generate the Sparkle feed"
+  mkdir "$WORK/feed"
+  cp "$DMG" "$WORK/feed/"
+  if [[ -f "$OUT/iGreenLight-$VERSION.html" ]]; then
+    cp "$OUT/iGreenLight-$VERSION.html" "$WORK/feed/"
+  fi
+  "$SPARKLE_BIN/generate_appcast" --account iGreenLight --maximum-deltas 0 \
+    --download-url-prefix "https://github.com/andreencar/iGreenLight/releases/download/$TAG/" \
+    --embed-release-notes "$WORK/feed"
+  grep -q 'sparkle:edSignature=' "$WORK/feed/appcast.xml" || fail "missing Sparkle signature"
+  cp "$WORK/feed/appcast.xml" "$OUT/appcast.xml"
+fi
+
 if [[ $UPLOAD == 1 ]]; then
-  TAG="v$VERSION"
   echo "== upload to $TAG"
   [[ $(git rev-parse HEAD) == $(git rev-parse "$TAG^{commit}" 2>/dev/null) ]] || fail "HEAD is not the commit tagged $TAG"
   gh release view "$TAG" >/dev/null 2>&1 || fail "no GitHub release for $TAG yet (the Release workflow makes it from the tag)"
@@ -114,5 +142,9 @@ if [[ $UPLOAD == 1 ]]; then
   (cd "$OUT" && shasum -a 256 "${DMG:t}") >> "$WORK/sums"
   mv "$WORK/sums" "$WORK/SHA256SUMS.txt"
   gh release upload "$TAG" "$DMG" "$WORK/SHA256SUMS.txt" --clobber
+  # Only advertise an update after its disk image is available.
+  if [[ -n "$SPARKLE_KEY" ]]; then
+    gh release upload mac-updates "$WORK/feed/appcast.xml" --clobber
+  fi
 fi
 echo "$DMG"

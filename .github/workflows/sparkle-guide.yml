@@ -1,0 +1,21 @@
+name: Package Sparkle guide
+on:
+  push:
+    branches: [docs/sparkle-update-guide]
+    paths: [docs/sparkle-update-guide.md, .github/workflows/sparkle-guide.yml]
+permissions:
+  contents: read
+jobs:
+  guide:
+    if: github.repository == 'IndieFear/iGreenLight'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iGreenLight-Sparkle-guide
+          path: docs/sparkle-update-guide.md
+          if-no-files-found: error

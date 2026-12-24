@@ -3,6 +3,25 @@
 What changed in each version of iGreenLight, newest first. The downloads are under
 [Releases](https://github.com/andreencar/iGreenLight/releases).
 
+## 0.8.0
+
+🎄 **A Christmas gift: your iPhone is now a controller for the Mac.** Family on the sofa and one controller short? Hand
+someone a phone and play together.
+
+- **To set it up**, install 0.8.0 on both, on the same network. On the phone, choose "Use as a controller for a Mac",
+  pick the Mac, and click Allow there after checking that both show the same four digits. After that it reconnects by
+  itself, and the phone needs no sign-in.
+- **To play together**, the phone joins as another player. Most games want each player on their own Xbox profile: press
+  the Xbox button on the phone, then Profile & system → Add or switch, and pick another profile or a guest.
+- **Forgot your only controller?** Set "Play as" to Controller 1 in the phone's options, and play by yourself.
+- **It feels like a controller**: gyro aiming, tilt steering, the game's rumble, and sticks that start wherever your
+  thumbs land.
+
+It has been played with one iPhone over Remote Play. Cloud gaming, several phones at once and an iPad as the controller
+are untried, so tell us how it goes. You can turn it off on the Mac under Settings → Input.
+
+Merry Christmas, and thank you for playing. 🎁
+
 ## 0.7.2
 
 - **The Mac app can update itself**, built by [IndieFear](https://github.com/IndieFear). Choose "Check for Updates…"

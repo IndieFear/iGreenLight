@@ -85,5 +85,9 @@ To enable Sparkle, the official release maintainer needs to do the following.
    the official repository. Verify the feed URL in the built Info.plist and test upgrading from the
    previous signed build. The first Sparkle-enabled version must be installed manually.
 
+The script signs the programs inside `Sparkle.framework` itself, because a plain `xcodebuild build` leaves them with
+Sparkle's ad-hoc signature, which notarization rejects. When updating Sparkle, check that list in the script still
+matches the framework. macOS asks once whether `generate_appcast` may use the key in the Keychain.
+
 By contributing you agree that your contribution is licensed under the project's [MIT licence](LICENSE), and that
 you follow the [code of conduct](CODE_OF_CONDUCT.md).

@@ -67,6 +67,19 @@ else
   echo "No SPARKLE_PUBLIC_KEY configured. Publishing the DMG alone will not update the Sparkle feed."
 fi
 
+# Xcode signs Sparkle.framework when it copies it, but not the programs inside: they keep Sparkle's ad-hoc signature,
+# which notarization rejects. Sign them from the inside out, then the app, whose seal covers the framework.
+# (Not with --deep: it breaks the sandboxed services.) The download service is for apps without network access.
+echo "== sign Sparkle's helpers"
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+[ -d "$SPARKLE/Versions/B" ] || fail "no Sparkle.framework in the app, or its layout changed"
+rm -rf "$SPARKLE/Versions/B/XPCServices/Downloader.xpc"
+SPARKLE_CODE=("$SPARKLE/Versions/B/XPCServices/Installer.xpc" "$SPARKLE/Versions/B/Autoupdate" "$SPARKLE/Versions/B/Updater.app")
+for CODE in $SPARKLE_CODE "$SPARKLE"; do
+  codesign --force --sign "$IDENTITY" --options runtime --timestamp "$CODE"
+done
+codesign --force --sign "$IDENTITY" --options runtime --timestamp --preserve-metadata=identifier,entitlements "$APP"
+
 echo "== check the signature"
 codesign --verify --deep --strict "$APP"
 HELPER="$APP/Contents/MacOS/awdl-helper"
@@ -78,7 +91,7 @@ if [ -f "$HELPER" ]; then
     || fail "the AWDL helper lost its sandbox entitlement"
   [[ $(codesign -dvv "$HELPER" 2>&1) == *$'\nIdentifier=app.igreenlight.awdl-helper\n'* ]] || fail "the AWDL helper lost its identifier"
 fi
-for CODE in "$APP" "$HELPER" "$APP"/Contents/Frameworks/*(N); do
+for CODE in "$APP" "$HELPER" "$APP"/Contents/Frameworks/*(N) $SPARKLE_CODE; do
   [ -e "$CODE" ] || continue
   [[ $(codesign -dvv "$CODE" 2>&1) == *$'\nTimestamp='* ]] || fail "no secure timestamp on $CODE"
 done

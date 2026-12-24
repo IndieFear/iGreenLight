@@ -149,14 +149,17 @@ struct SettingsView: View {
             if updates.configured {
                 XboxToggleRow(id: "set-auto-updates", title: "Automatically check for updates",
                               isOn: Binding(get: { updates.automatic }, set: updates.setAutomatic))
-            } else {
-                XboxRow(id: "set-releases", title: "Check for updates",
-                        detail: "Check GitHub for a manual download.", action: updates.check) {
-                    Image(systemName: "arrow.up.right.square").foregroundStyle(Xbox.secondaryText)
-                }
             }
+            XboxRow(id: "set-releases", title: "Check for updates",
+                    detail: updates.configured ? "Asks before it installs anything." : "Check GitHub for a manual download.",
+                    action: updates.check) {
+                Image(systemName: updates.configured ? "arrow.down.circle" : "arrow.up.right.square").foregroundStyle(Xbox.secondaryText)
+            }
+            let libraries = "Greenlight, WebRTC, Sparkle and the libraries inside them"
+            #else
+            let libraries = "Greenlight, WebRTC and the libraries inside it"
             #endif
-            XboxRow(id: "set-licenses", title: "Open-source licences", detail: "Greenlight, Sparkle, WebRTC and their dependencies", action: { showLicenses = true }) {
+            XboxRow(id: "set-licenses", title: "Open-source licences", detail: libraries, action: { showLicenses = true }) {
                 Image(systemName: "chevron.right").foregroundStyle(Xbox.secondaryText)
             }
         }
@@ -467,7 +470,13 @@ struct LicensesView: View {
     private static let texts: [(name: String, text: String)] = {
         guard let dir = Bundle.main.url(forResource: "Licenses", withExtension: nil),
               let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [] }
-        return files.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap { url in
+        // The folder is shared by both apps; Sparkle is only in the Mac one.
+        #if os(iOS)
+        let shown = files.filter { $0.lastPathComponent != "Sparkle.txt" }
+        #else
+        let shown = files
+        #endif
+        return shown.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap { url in
             (try? String(contentsOf: url, encoding: .utf8)).map { (url.deletingPathExtension().lastPathComponent, $0) }
         }
     }()
